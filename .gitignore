@@ -7,3 +7,5 @@ out/
 .settings
 bin/
 .myeclipse
+*.log
+.DS_Store

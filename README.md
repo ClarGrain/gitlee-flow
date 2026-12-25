@@ -1,4 +1,6 @@
-# spider-flow
+# gitlee-flow
+
+> 原名 spider-flow，2026 年重构并更名为 gitlee-flow。图形化爬虫流程平台。
 
 #### 介绍
 新一代爬虫平台，以图形化方式定义爬虫流程，不写代码即可完成爬虫。
