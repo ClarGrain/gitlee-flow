@@ -17,6 +17,22 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<java.version>17</java.version>
 	</properties>
+	<dependencyManagement>
+		<dependencies>
+			<!-- 锁定 MySQL 8.x LTS 驱动，避免 Boot 管理版本漂移到 9.x -->
+			<dependency>
+				<groupId>com.mysql</groupId>
+				<artifactId>mysql-connector-j</artifactId>
+				<version>8.4.0</version>
+			</dependency>
+			<!-- Hibernate 6 需要 ANTLR 4.13，覆盖 JsoupXpath 传递的 4.7 -->
+			<dependency>
+				<groupId>org.antlr</groupId>
+				<artifactId>antlr4-runtime</artifactId>
+				<version>4.13.2</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
 	<build>
 		<plugins>
 			<plugin>

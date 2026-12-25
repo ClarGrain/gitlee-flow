@@ -84,7 +84,7 @@ public class GitleeFlowController {
 	 */
 	@RequestMapping("/list")
 	public Page<GitleeFlow> list(@RequestParam(name = "page",defaultValue = "1")Integer page, @RequestParam(name = "limit",defaultValue = "1")Integer size){
-		return gitleeFlowService.findAll(PageRequest.of(page - 1, size,new Sort(Direction.DESC,"createDate")));
+		return gitleeFlowService.findAll(PageRequest.of(page - 1, size,Sort.by(Direction.DESC,"createDate")));
 	}
 	
 	@RequestMapping("/save")

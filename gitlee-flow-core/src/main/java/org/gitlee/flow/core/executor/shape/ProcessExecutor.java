@@ -28,7 +28,7 @@ public class ProcessExecutor implements ShapeExecutor{
 	private GitleeFlowService gitleeFlowService;
 	
 	@Autowired
-	private Gitlee gitlee;
+	private org.springframework.beans.factory.ObjectProvider<Gitlee> gitleeProvider;
 	
 	@Override
 	@Transactional
@@ -38,7 +38,7 @@ public class ProcessExecutor implements ShapeExecutor{
 		if(gitleeFlow != null){
 			context.debug("执行子流程:{}", gitleeFlow.getName());
 			GitleeNode root = GitleeFlowUtils.loadXMLFromString(gitleeFlow.getXml());
-			gitlee.executeNode(context.getThreadPool(),null,root,context,variables);
+			gitleeProvider.getObject().executeNode(context.getThreadPool(),null,root,context,variables);
 		}else{
 			context.debug("执行子流程:{}", flowId);
 		}

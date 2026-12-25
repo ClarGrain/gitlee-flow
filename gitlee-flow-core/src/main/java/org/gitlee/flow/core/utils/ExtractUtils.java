@@ -10,8 +10,6 @@ import java.util.regex.Pattern;
 
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
-import org.seimicrawler.xpath.JXDocument;
-import org.seimicrawler.xpath.JXNode;
 import org.springframework.util.StringUtils;
 
 import com.alibaba.fastjson2.JSONPath;
@@ -126,35 +124,49 @@ public class ExtractUtils {
 		return JSONPath.eval(root, jsonPath);
 	}
 	
-	public static List<String> getValuesByXPath(Element element,String xpath){
-		JXDocument jXdocument = JXDocument.create(new Elements(element));
-		List<JXNode> nodes = jXdocument.selN(xpath);
-		if(nodes != null){
-			List<String> result = new ArrayList<>();
-			for (JXNode node : nodes) {
-				result.add(node.asString());
+
+	// JsoupXpath 与 Hibernate 6 的 ANTLR 4.13 不兼容（ATN 版本冲突），改用 JDK XPath
+	private static List<Object> evalXPath(Elements elements,String xpath){
+		List<Object> result = new ArrayList<>();
+		try{
+			org.jsoup.nodes.Document doc = elements.isEmpty() ? null : elements.first().ownerDocument();
+			if(doc == null){
+				doc = new org.jsoup.nodes.Document("");
+				for(Element e : elements){ doc.body().appendChild(e.clone()); }
 			}
-			return result;
+			org.w3c.dom.Document w3c = new org.jsoup.helper.W3CDom().namespaceAware(false).fromJsoup(doc);
+			javax.xml.xpath.XPath xp = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+			Object nodes = xp.evaluate(xpath, w3c, javax.xml.xpath.XPathConstants.NODESET);
+			if(nodes instanceof org.w3c.dom.NodeList){
+				org.w3c.dom.NodeList list = (org.w3c.dom.NodeList) nodes;
+				for(int i=0;i<list.getLength();i++){
+					org.w3c.dom.Node node = list.item(i);
+					if(node.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE){
+						result.add(org.jsoup.Jsoup.parseBodyFragment(node.getTextContent()).body().text());
+					}else{
+						result.add(node.getNodeValue());
+					}
+				}
+			}
+		}catch(Exception e){
+			throw new IllegalArgumentException("XPath 解析失败: " + xpath, e);
 		}
-		return Collections.emptyList();
+		return result;
+	}
+
+	public static List<String> getValuesByXPath(Element element,String xpath){
+		List<String> result = new ArrayList<>();
+		for(Object o : evalXPath(new Elements(element),xpath)){ result.add(String.valueOf(o)); }
+		return result;
 	}
 	
 	public static String getValueByXPath(Element element,String xpath){
-		JXDocument jXdocument = JXDocument.create(new Elements(element));
-		JXNode node = jXdocument.selNOne(xpath);
-		if(node != null){
-			return node.asString();
-		}
-		return null;
+		List<Object> values = evalXPath(new Elements(element),xpath);
+		return values.isEmpty() ? null : String.valueOf(values.get(0));
 	}
 	
 	public static String getElementByXPath(Element element,String xpath){
-		JXDocument jXdocument = JXDocument.create(new Elements(element));
-		JXNode node = jXdocument.selNOne(xpath);
-		if(node != null){
-			return node.asString();
-		}
-		return null;
+		return getValueByXPath(element,xpath);
 	}
 	
 	public static Object getObjectValueByXPath(Element element,String xpath){
@@ -166,13 +178,12 @@ public class ExtractUtils {
 	}
 	
 	public static Object getObjectValueByXPath(Elements elements,String xpath){
-		JXDocument jXdocument = JXDocument.create(elements);
-		return jXdocument.selOne(xpath);
+		List<Object> values = evalXPath(elements,xpath);
+		return values.isEmpty() ? null : values.get(0);
 	}
 	
 	public static List<Object> getObjectValuesByXPath(Elements elements,String xpath){
-		JXDocument jXdocument = JXDocument.create(elements);
-		return jXdocument.sel(xpath);
+		return evalXPath(elements,xpath);
 	}
 	
 	public static boolean isNumber(String str) {  

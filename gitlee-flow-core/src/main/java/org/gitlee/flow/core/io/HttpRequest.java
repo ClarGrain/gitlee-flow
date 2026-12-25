@@ -4,6 +4,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
+
 import org.jsoup.Connection;
 import org.jsoup.Connection.Method;
 import org.jsoup.Connection.Response;
@@ -100,9 +107,22 @@ public class HttpRequest {
 		return this;
 	}
 	
-	@SuppressWarnings("deprecation")
 	public HttpRequest validateTLSCertificates(boolean value){
-		this.connection.validateTLSCertificates(value);
+		if(!value){
+			// jsoup 1.18 removed validateTLSCertificates; use trust-all SSLSocketFactory
+			try{
+				TrustManager[] trustAll = new TrustManager[]{new X509TrustManager(){
+					public X509Certificate[] getAcceptedIssuers(){ return new X509Certificate[0]; }
+					public void checkClientTrusted(X509Certificate[] certs, String authType){}
+					public void checkServerTrusted(X509Certificate[] certs, String authType){}
+				}};
+				SSLContext sslContext = SSLContext.getInstance("TLS");
+				sslContext.init(null, trustAll, new SecureRandom());
+				this.connection.sslSocketFactory(sslContext.getSocketFactory());
+			}catch(Exception e){
+				throw new IllegalStateException("SSLContext init failed", e);
+			}
+		}
 		return this;
 	}
 	

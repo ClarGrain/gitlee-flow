@@ -26,9 +26,9 @@ public class GitleeJob extends QuartzJobBean{
 	
 	private static Logger logger = LoggerFactory.getLogger(GitleeJob.class);
 	
-	private static Gitlee gitlee;
+	private static org.springframework.beans.factory.ObjectProvider<Gitlee> gitleeProvider;
 	
-	private static GitleeFlowService gitleeFlowService;
+	private static org.springframework.beans.factory.ObjectProvider<GitleeFlowService> gitleeFlowServiceProvider;
 	
 	@Value("${gitlee.job.enable:true}")
 	private boolean gitleeJobEnable;
@@ -44,29 +44,29 @@ public class GitleeJob extends QuartzJobBean{
 	}
 	
 	public void run(String id){
-		run(gitleeFlowService.get(id),null);
+		run(gitleeFlowServiceProvider.getObject().get(id),null);
 	}
 	
 	public void run(GitleeFlow gitleeFlow,Date nextExecuteTime){
 		Date now = new Date();
 		try {
 			logger.info("开始执行任务{}",gitleeFlow.getName());
-			gitlee.run(gitleeFlow);
+			gitleeProvider.getObject().run(gitleeFlow);
 			logger.info("执行任务{}完毕，下次执行时间：{}",gitleeFlow.getName(),nextExecuteTime == null ? null: DateFormatUtils.format(nextExecuteTime, "yyyy-MM-dd HH:mm:ss"));
 		} catch (Exception e) {
 			logger.error("执行任务{}出错",gitleeFlow.getName(),e);
 		}
-		gitleeFlowService.executeCountIncrement(gitleeFlow.getId(), now, nextExecuteTime);
+		gitleeFlowServiceProvider.getObject().executeCountIncrement(gitleeFlow.getId(), now, nextExecuteTime);
 	}
 
 	@Autowired
-	public void setGitlee(Gitlee gitlee) {
-		GitleeJob.gitlee = gitlee;
+	public void setGitlee(org.springframework.beans.factory.ObjectProvider<Gitlee> gitleeProvider) {
+		GitleeJob.gitleeProvider = gitleeProvider;
 	}
 
 	@Autowired
-	public void setGitleeFlowService(GitleeFlowService gitleeFlowService) {
-		GitleeJob.gitleeFlowService = gitleeFlowService;
+	public void setGitleeFlowService(org.springframework.beans.factory.ObjectProvider<GitleeFlowService> gitleeFlowServiceProvider) {
+		GitleeJob.gitleeFlowServiceProvider = gitleeFlowServiceProvider;
 	}
 
 }

@@ -27,7 +27,7 @@ public class DataSourceController {
 	
 	@RequestMapping("/list")
 	public Page<DataSource> list(@RequestParam(name = "page",defaultValue = "1")Integer page, @RequestParam(name = "limit",defaultValue = "1")Integer size){
-		return dataSourceService.findAll(PageRequest.of(page - 1, size,new Sort(Direction.DESC,"createDate")));
+		return dataSourceService.findAll(PageRequest.of(page - 1, size,Sort.by(Direction.DESC,"createDate")));
 	}
 	
 	@RequestMapping("/all")

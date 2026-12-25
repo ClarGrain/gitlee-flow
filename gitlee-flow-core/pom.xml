@@ -40,18 +40,8 @@
 			<artifactId>jsoup</artifactId>
 			<version>1.18.3</version>
 		</dependency>
-		<dependency>
-		    <groupId>cn.wanghaomiao</groupId>
-		    <artifactId>JsoupXpath</artifactId>
-		    <version>2.3.2</version>
-		    <exclusions>
-		    	<exclusion>
-		    		<groupId>org.jsoup</groupId>
-		    		<artifactId>jsoup</artifactId>
-		    	</exclusion>
-		    </exclusions>
-		</dependency>  
-		<dependency>
+		<!-- JsoupXpath 已移除：与 Hibernate 6 的 ANTLR 4.13 不兼容，XPath 改用 JDK 实现 -->
+<dependency>
 			<groupId>com.mysql</groupId>
 			<artifactId>mysql-connector-j</artifactId>
 			<!-- MySQL 8.x LTS 驱动，支持 MySQL Server 8.0+；显式锁定，避免 Boot 管理版本漂移到 9.x -->
