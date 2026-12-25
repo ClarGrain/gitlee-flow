@@ -1,89 +1,98 @@
-/* GitleeFlow 流程编辑器 —— 现代化样式（几何契约不变：工具栏/节点栏/画布/属性面板定位） */
+/* GitleeFlow 流程编辑器 —— 克制现代风（几何契约：工具栏 52 / 节点栏 84 / 属性面板 400） */
 *{margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;
-  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#1e2433}
-.main-container{width:100%;height:100%;background:#f4f6fb}
+  font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#18181b;
+  -webkit-font-smoothing:antialiased}
+.main-container{width:100%;height:100%;background:#fafafa}
 .toolbar-container{position:absolute;left:0;right:0;top:0;height:52px;z-index:10;
-  background:rgba(255,255,255,.94);backdrop-filter:blur(10px);
-  border-bottom:1px solid #e5e8f0;display:flex;align-items:center;padding:0 14px;gap:4px}
-.toolbar-container .gf-editor-brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:15px;margin-right:14px;white-space:nowrap}
-.toolbar-container .gf-editor-brand .gf-logo-mark{width:28px;height:28px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;
-  background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-size:15px;box-shadow:0 6px 14px -4px rgba(79,70,229,.55)}
+  background:rgba(255,255,255,.92);backdrop-filter:blur(12px);
+  border-bottom:1px solid #ececee;display:flex;align-items:center;padding:0 14px;gap:4px}
+.toolbar-container .gf-editor-brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14.5px;letter-spacing:-.01em;margin-right:12px;white-space:nowrap}
+.toolbar-container .gf-editor-brand .gf-logo-mark{width:26px;height:26px;border-radius:7px;display:inline-flex;align-items:center;justify-content:center;
+  background:#18181b;color:#fff;font-size:13px;box-shadow:0 1px 2px rgba(24,24,27,.12)}
 .toolbar-container ul{display:flex;align-items:center;gap:2px;list-style:none;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .toolbar-container ul::-webkit-scrollbar{display:none}
-.toolbar-container ul li{float:none;padding:0 12px;height:34px;line-height:34px;cursor:pointer;color:#4b5563;
-  font-size:13px;font-weight:500;border-radius:8px;white-space:nowrap;transition:all .15s;user-select:none}
-.toolbar-container ul li:hover{color:#4f46e5;background:#eef2ff}
+.toolbar-container ul li{float:none;padding:0 11px;height:32px;line-height:32px;cursor:pointer;color:#52525b;
+  font-size:13px;font-weight:500;border-radius:7px;white-space:nowrap;transition:background .13s,color .13s;user-select:none}
+.toolbar-container ul li:hover{color:#18181b;background:#f4f4f5}
 .toolbar-container ul li:active{transform:translateY(1px)}
 .toolbar-container ul li:not(:first-child){border-left:none}
-.toolbar-container ul li.gf-tool-sep{width:1px;height:20px;padding:0;background:#e5e8f0;margin:0 6px;cursor:default;flex:none}
-.toolbar-container ul li.gf-tool-sep:hover{background:#e5e8f0}
-.toolbar-container ul li.btn-save{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;box-shadow:0 6px 16px -6px rgba(79,70,229,.55);padding:0 16px}
-.toolbar-container ul li.btn-save:hover{background:linear-gradient(135deg,#4338ca,#6d28d9);color:#fff}
-.toolbar-container ul li.btn-test{background:#ecfdf5;color:#059669;padding:0 16px}
-.toolbar-container ul li.btn-test:hover{background:#d1fae5;color:#047857}
+.toolbar-container ul li.gf-tool-sep{width:1px;height:18px;padding:0;background:#e4e4e7;margin:0 7px;cursor:default;flex:none}
+.toolbar-container ul li.gf-tool-sep:hover{background:#e4e4e7}
+.toolbar-container ul li.btn-save{background:#18181b;color:#fff;padding:0 17px;font-weight:600;box-shadow:0 1px 2px rgba(24,24,27,.16)}
+.toolbar-container ul li.btn-save:hover{background:#27272a;color:#fff}
+.toolbar-container ul li.btn-test{background:#f0fdf4;color:#15803d;padding:0 15px;font-weight:600;box-shadow:inset 0 0 0 1px #bbf7d0}
+.toolbar-container ul li.btn-test:hover{background:#dcfce7;color:#166534}
 .toolbar-container ul li.btn-delete:hover{background:#fef2f2;color:#dc2626}
-.toolbar-container ul li.btn-return{color:#1e2433;font-weight:600}
-.main-container .sidebar-container{position:absolute;width:68px;left:0;top:52px;bottom:0;max-height:100%;
-  overflow-y:auto;overflow-x:hidden;background:#fff;z-index:2;border-right:1px solid #e5e8f0;
-  display:flex;flex-direction:column;align-items:center;padding:12px 0;gap:6px}
+.toolbar-container ul li.btn-return{color:#18181b;font-weight:600}
+
+/* 节点栏：图标 + 文字标签 */
+.main-container .sidebar-container{position:absolute;width:84px;left:0;top:52px;bottom:0;max-height:100%;
+  overflow-y:auto;overflow-x:hidden;background:#fff;z-index:2;border-right:1px solid #ececee;
+  display:flex;flex-direction:column;align-items:center;padding:14px 0 18px;gap:4px}
 .main-container .sidebar-container::-webkit-scrollbar{width:3px}
-.main-container .sidebar-container::-webkit-scrollbar-thumb{background:#c9d0de;border-radius:2em}
-.main-container .sidebar-container .gf-sidebar-label{font-size:11px;color:#9aa3b2;letter-spacing:.12em;margin-bottom:4px}
-.main-container .sidebar-container img{padding:9px;margin:0;border-radius:12px;width:48px;height:48px;
-  border:1px solid transparent;cursor:grab;transition:all .16s ease;background:#f8fafc}
-.main-container .sidebar-container img:hover{background:#eef2ff;border-color:#c7d2fe;transform:translateY(-1px);
-  box-shadow:0 8px 16px -8px rgba(79,70,229,.45)}
-.main-container .sidebar-container img:active{cursor:grabbing}
-.editor-container,.xml-container{position:absolute;left:68px;right:400px;top:52px;bottom:0;overflow:auto;
-  background-color:#f7f8fc;
-  background-image:radial-gradient(circle,#cbd3e1 1.1px,transparent 1.1px);
-  background-size:22px 22px;background-position:11px 11px}
+.main-container .sidebar-container::-webkit-scrollbar-thumb{background:#d4d4d8;border-radius:2em}
+.main-container .sidebar-container .gf-sidebar-label{font-size:10.5px;font-weight:600;color:#a1a1aa;letter-spacing:.1em;margin-bottom:8px}
+.gf-node-item{display:flex;flex-direction:column;align-items:center;gap:5px;width:68px;padding:9px 0 7px;border-radius:12px;
+  cursor:grab;transition:background .14s,transform .14s;border:1px solid transparent}
+.gf-node-item:hover{background:#fafafa;border-color:#f0f0f2;transform:translateY(-1px)}
+.gf-node-item:active{cursor:grabbing}
+.gf-node-item img{width:40px;height:40px;display:block;pointer-events:none}
+.gf-node-item span{font-size:11px;color:#71717a;font-weight:500;line-height:1}
+.gf-node-item:hover span{color:#18181b}
+
+/* 画布：浅灰底 + 细点阵 */
+.editor-container,.xml-container{position:absolute;left:84px;right:400px;top:52px;bottom:0;overflow:auto;
+  background-color:#fafafa;
+  background-image:radial-gradient(circle,#dcdce0 1px,transparent 1px);
+  background-size:24px 24px;background-position:12px 12px}
 .xml-container{display:none;background:#fff}
-.xml-container textarea{width:100%;height:99.6%;border:none;padding:20px 24px;box-sizing:border-box;
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.7;color:#334155;outline:none}
+.xml-container textarea{width:100%;height:99.6%;border:none;padding:22px 26px;box-sizing:border-box;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;line-height:1.75;color:#3f3f46;outline:none}
 .main-container .resize-container{cursor:w-resize;position:absolute;right:400px;width:10px;height:100%;background:transparent;z-index:3}
-.main-container .resize-container:hover{background:linear-gradient(90deg,transparent,rgba(79,70,229,.18),transparent)}
+.main-container .resize-container:hover{background:linear-gradient(90deg,transparent,rgba(94,106,210,.16),transparent)}
+
+/* 属性面板 */
 .properties-container{position:absolute;right:0;top:52px;bottom:0;width:400px;background:#fff;
-  border-left:1px solid #e5e8f0;box-shadow:-12px 0 32px -20px rgba(30,36,51,.25);overflow:auto;padding:6px 4px 24px}
+  border-left:1px solid #ececee;overflow:auto;padding:4px 4px 28px}
 .properties-container .layui-tab{margin:0}
-.properties-container .layui-tab-title{height:46px;border-bottom:1px solid #eef1f6;padding:6px 14px 0;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.properties-container .layui-tab-title{height:47px;border-bottom:1px solid #f0f0f2;padding:7px 14px 0;display:flex;gap:3px;overflow-x:auto;scrollbar-width:none}
 .properties-container .layui-tab-title::-webkit-scrollbar{display:none}
-.properties-container .layui-tab-title li{height:34px;line-height:34px;padding:0 14px;border-radius:8px;font-size:13px;color:#6b7280;white-space:nowrap;transition:all .15s}
-.properties-container .layui-tab-title li:hover{color:#4f46e5;background:#eef2ff}
-.properties-container .layui-tab-title .layui-this{color:#4f46e5;font-weight:600;background:#eef2ff}
+.properties-container .layui-tab-title li{height:33px;line-height:33px;padding:0 13px;border-radius:8px;font-size:13px;color:#71717a;white-space:nowrap;transition:all .13s}
+.properties-container .layui-tab-title li:hover{color:#18181b;background:#f4f4f5}
+.properties-container .layui-tab-title .layui-this{color:#18181b;font-weight:600;background:#f4f4f5}
 .properties-container .layui-tab-title .layui-this:after{border:none}
-.properties-container .layui-tab-content{padding:20px 18px 8px}
+.properties-container .layui-tab-content{padding:22px 20px 8px}
 .properties-container .editor-form-node .layui-form-relative{position:relative}
-.properties-container .editor-form-node .layui-form-label{width:96px;padding:9px 10px 9px 0;font-size:13px}
-.properties-container .editor-form-node .layui-input-block{margin-left:106px;min-height:38px}
+.properties-container .editor-form-node .layui-form-label{width:92px;padding:9px 10px 9px 0;font-size:13px;color:#52525b}
+.properties-container .editor-form-node .layui-input-block{margin-left:102px;min-height:37px}
 .properties-container .editor-form-node input,.properties-container .editor-form-node textarea{
-  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px}
-.properties-container .editor-form-node .layui-input{height:38px}
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.properties-container .editor-form-node .layui-input{height:37px}
 .properties-container .editor-form-node .layui-form-relative .layui-icon-close{position:absolute;right:2px;left:auto;
-  font-size:15px;top:-4px;color:#c3cad8;cursor:pointer;width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;transition:all .15s;z-index:2}
+  font-size:14px;top:-4px;color:#c9c9cf;cursor:pointer;width:22px;height:22px;line-height:22px;text-align:center;border-radius:50%;transition:all .13s;z-index:2}
 .properties-container .editor-form-node .layui-form-relative .layui-icon-close:hover{color:#dc2626;background:#fef2f2}
-.properties-container hr{margin:16px 0;border:none;border-top:1px dashed #e5e8f0;background:none}
-.properties-container .CodeMirror{border:1px solid #e5e8f0;border-radius:8px;font-size:13px;line-height:1.6;height:auto;min-height:38px}
-.properties-container .CodeMirror-focused{border-color:#4f46e5;box-shadow:0 0 0 3px rgba(79,70,229,.15)}
-.test-window-container .log-container{border:1px solid #e5e8f0;border-radius:10px}
+.properties-container hr{margin:18px 0;border:none;border-top:1px dashed #e9e9ec;background:none}
+.properties-container .CodeMirror{border:1px solid #e4e4e7;border-radius:8px;font-size:12.5px;line-height:1.65;height:auto;min-height:37px;transition:border-color .15s,box-shadow .15s}
+.properties-container .CodeMirror-focused{border-color:#5e6ad2;box-shadow:0 0 0 3px rgba(94,106,210,.16)}
+.test-window-container .log-container{border:1px solid #e9e9ec;border-radius:10px;background:#fafafa}
 .test-window-container .log-container textarea{width:100%;height:100%}
-.log-container span{display:inline-block;vertical-align:middle;font-weight:bold}
-.log-container .test-log>span{height:24px;line-height:24px;float:left;font-family:Consolas,monospace}
+.log-container span{display:inline-block;vertical-align:middle;font-weight:600}
+.log-container .test-log>span{height:24px;line-height:24px;float:left;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
 .log-container .test-log{height:24px;line-height:24px;width:100%;clear:both}
 .log-container .test-log.log-error{color:#dc2626}
 .log-container span.level{text-align:center;width:60px}
-.log-container span.timestamp{margin-right:5px}
-.log-container span.variable{margin:0 2px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#047857}
-.log-container span.variable-object,.log-container span.variable-array{color:#4f46e5}
+.log-container span.timestamp{margin-right:5px;color:#a1a1aa}
+.log-container span.variable{margin:0 2px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#15803d}
+.log-container span.variable-object,.log-container span.variable-array{color:#5e6ad2}
 .log-container span.variable.variable-boolean{color:#b45309}
-.log-container span.variable.variable-number{color:#1d4ed8}
+.log-container span.variable.variable-number{color:#2563eb}
 .jsontree_value-wrapper{overflow:unset !important}
 .jsontree_value_string,.jsontree_node{white-space:nowrap}
 #test-window{padding:0 10px}
 .layui-layer.codemirror .layui-input-block{margin-left:0}
-.hint-grammer{width:100%;color:#374151}
-.hint-grammer:not(:first-child){border-top:1px solid #eef1f6;margin-top:5px;padding-top:5px}
+.hint-grammer{width:100%;color:#3f3f46}
+.hint-grammer:not(:first-child){border-top:1px solid #f0f0f2;margin-top:5px;padding-top:5px}
 .hint-grammer .hint-owner span{color:#b45309}
-.hint-grammer .hint-return span{color:#4f46e5}
-.hint-grammer .hint-example{padding:2px 5px;color:#1e2433}
+.hint-grammer .hint-return span{color:#5e6ad2}
+.hint-grammer .hint-example{padding:2px 5px;color:#18181b}
