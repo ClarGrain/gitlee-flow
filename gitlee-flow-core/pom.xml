@@ -54,6 +54,8 @@
 		<dependency>
 			<groupId>com.mysql</groupId>
 			<artifactId>mysql-connector-j</artifactId>
+			<!-- MySQL 8.x LTS 驱动，支持 MySQL Server 8.0+；显式锁定，避免 Boot 管理版本漂移到 9.x -->
+			<version>8.4.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.gitlee.flow</groupId>

@@ -36,7 +36,7 @@ Java 包名：`org.gitlee.flow`
 
 - JDK 17
 - Maven 3.x
-- MySQL 5.7 / 8.0
+- MySQL 8.0+（驱动 mysql-connector-j 8.4.0）
 
 ### 1. 初始化数据库
 
