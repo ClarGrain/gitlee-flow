@@ -1,61 +1,77 @@
 # gitlee-flow
 
-> 原名 spider-flow，2026 年重构并更名为 gitlee-flow。图形化爬虫流程平台。
+可视化爬虫流程编排平台。用拖拽节点的方式画出抓取流程，无需编写爬虫代码，即可完成网页请求、数据提取、条件循环、结果输出与定时调度。
 
-#### 介绍
-新一代爬虫平台，以图形化方式定义爬虫流程，不写代码即可完成爬虫。
->  **QQ交流群：720832964** 
+## 功能特性
 
-#### 使用说明
-[点击跳转](https://www.spiderflow.org)
+- **可视化编排**：请求、变量、输出、条件、循环等节点拖拽连线，所见即所得
+- **表达式引擎**：内置函数库，支持 CSS 选择器提取、JSONPath、字符串与列表处理
+- **多数据源输出**：结果可写入 MySQL 等数据源，也可直接在页面查看
+- **定时调度**：基于 Quartz 的 Cron 定时执行，支持启停与最近触发时间预览
+- **实时日志**：WebSocket 推送执行日志，运行过程一目了然
+- **代码提示**：编辑器内函数与变量自动补全
 
+## 技术栈
 
-#### 演示站点
-[点击跳转](http://39.105.125.219:8088/)
-> 服务器配置较低,如有卡顿请谅解
+- Java 8 / Spring Boot 2.7
+- Spring Data JPA + MySQL
+- Quartz 定时调度
+- 前端：Layui + mxGraph 流程图编辑器
 
-#### DEMO
-- 妹子图（感谢网友提供）
-- 北京菜价（感谢网友提供）
-- GVP项目
+## 项目结构
 
-### 项目结构
 ```
-spider-flow
-├── spider-flow-api -- 插件开发的依赖
-├── spider-flow-core -- 核心包
-├── spider-flow-web -- web界面
+gitlee-flow
+├── gitlee-flow-api    # 模型、上下文、执行器接口与工具函数
+├── gitlee-flow-core   # 流程引擎、表达式解析、定时任务、数据持久化
+├── gitlee-flow-web    # Web 入口、控制器与可视化编辑器前端
+└── db                 # 数据库初始化脚本
 ```
 
-#### 特性
-- [x] 支持css选择器、正则提取
-- [x] 支持JSON/XML格式
-- [x] 支持Xpath/JsonPath提取
-- [x] 支持多数据源、SQL select/insert/update/delete
-- [x] 支持爬取JS动态渲染的页面
-- [x] 支持代理
-- [x] 支持二进制格式
-- [x] 支持保存/读取文件(csv、xls、jpg等)
-- [x] 常用字符串、日期、文件、加解密等函数
-- [x] 支持流程嵌套
-- [x] 支持插件扩展(自定义执行器，自定义函数）
-- [ ] 任务监控
-- [x] 支持HTTP接口
+Java 包名：`org.gitlee.flow`
 
-#### 插件列表
-- [x] [Selenium插件](https://gitee.com/jmxd/spider-flow-selenium)
-- [x] [Redis插件](https://gitee.com/jmxd/spider-flow-redis)
-- [x] [OSS插件](https://gitee.com/jmxd/spider-flow-oss)
-- [x] [Mongodb插件](https://gitee.com/jmxd/spider-flow-mongodb)
-- [ ] Hbase插件
-- [x] [IP代理池插件](https://gitee.com/jmxd/spider-flow-proxypool)
-- [x] [OCR识别插件](https://gitee.com/jmxd/spider-flow-ocr)
+## 快速开始
 
-### 项目部分截图
-![GVP项目爬虫测试](https://images.gitee.com/uploads/images/2019/0730/171455_bfe1a97b_1253940.gif "spider-test.gif")
-![北京菜价爬虫测试](https://images.gitee.com/uploads/images/2019/0730/172647_3bce586e_1253940.gif "spider-food-price-test.gif")
-![xml编辑](https://images.gitee.com/uploads/images/2019/0730/172123_c6df6982_1253940.png "xml-edit.png")
-![爬虫列表](https://images.gitee.com/uploads/images/2019/0730/172152_64203e24_1253940.png "spider_list.png")
-![数据展示](https://images.gitee.com/uploads/images/2019/0716/184618_21bce697_297689.png "demo-2.png")
+### 环境要求
 
-### 如有问题或者建议请提Issue
+- JDK 8
+- Maven 3.x
+- MySQL 5.7 / 8.0
+
+### 1. 初始化数据库
+
+```bash
+mysql -u root -p -e "CREATE DATABASE gitleeflow DEFAULT CHARACTER SET utf8mb4;"
+mysql -u root -p gitleeflow < db/gitleeflow.sql
+```
+
+### 2. 配置环境变量
+
+数据库连接通过环境变量注入，不写死在配置文件里：
+
+| 环境变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `DB_URL` | JDBC 连接串 | `jdbc:mysql://localhost:3306/gitleeflow?...` |
+| `DB_USERNAME` | 数据库用户名 | `root` |
+| `DB_PASSWORD` | 数据库密码 | 空 |
+
+### 3. 构建与运行
+
+```bash
+mvn clean package -DskipTests
+java -jar gitlee-flow-web/target/gitlee-flow.jar
+```
+
+启动后访问 http://localhost:8088 即可打开流程编辑器。
+
+## 配置说明
+
+主要配置位于 `gitlee-flow-web/src/main/resources/application.properties`：
+
+- `server.port`：服务端口，默认 `8088`
+- `gitlee.job.enable`：是否启用定时调度，默认 `false`
+- `spring.datasource.*`：数据源配置，支持环境变量覆盖（见上表）
+
+## License
+
+Apache License 2.0

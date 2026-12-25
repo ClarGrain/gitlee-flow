@@ -1,0 +1,72 @@
+package org.gitlee.flow.core.job;
+
+import java.util.Date;
+
+import org.apache.commons.lang3.time.DateFormatUtils;
+import org.quartz.JobDataMap;
+import org.quartz.JobExecutionContext;
+import org.quartz.JobExecutionException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.gitlee.flow.core.Gitlee;
+import org.gitlee.flow.core.model.GitleeFlow;
+import org.gitlee.flow.core.service.GitleeFlowService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.quartz.QuartzJobBean;
+import org.springframework.stereotype.Component;
+
+/**
+ * 爬虫定时执行
+ * @author Administrator
+ *
+ */
+@Component
+public class GitleeJob extends QuartzJobBean{
+	
+	private static Logger logger = LoggerFactory.getLogger(GitleeJob.class);
+	
+	private static Gitlee gitlee;
+	
+	private static GitleeFlowService gitleeFlowService;
+	
+	@Value("${gitlee.job.enable:true}")
+	private boolean gitleeJobEnable;
+
+	@Override
+	protected void executeInternal(JobExecutionContext context) throws JobExecutionException {
+		if(!gitleeJobEnable){
+			return;
+		}
+		JobDataMap dataMap = context.getMergedJobDataMap();
+		GitleeFlow gitleeFlow = (GitleeFlow) dataMap.get(GitleeJobManager.JOB_PARAM_NAME);
+		run(gitleeFlow,context.getNextFireTime());
+	}
+	
+	public void run(String id){
+		run(gitleeFlowService.get(id),null);
+	}
+	
+	public void run(GitleeFlow gitleeFlow,Date nextExecuteTime){
+		Date now = new Date();
+		try {
+			logger.info("开始执行任务{}",gitleeFlow.getName());
+			gitlee.run(gitleeFlow);
+			logger.info("执行任务{}完毕，下次执行时间：{}",gitleeFlow.getName(),nextExecuteTime == null ? null: DateFormatUtils.format(nextExecuteTime, "yyyy-MM-dd HH:mm:ss"));
+		} catch (Exception e) {
+			logger.error("执行任务{}出错",gitleeFlow.getName(),e);
+		}
+		gitleeFlowService.executeCountIncrement(gitleeFlow.getId(), now, nextExecuteTime);
+	}
+
+	@Autowired
+	public void setGitlee(Gitlee gitlee) {
+		GitleeJob.gitlee = gitlee;
+	}
+
+	@Autowired
+	public void setGitleeFlowService(GitleeFlowService gitleeFlowService) {
+		GitleeJob.gitleeFlowService = gitleeFlowService;
+	}
+
+}
