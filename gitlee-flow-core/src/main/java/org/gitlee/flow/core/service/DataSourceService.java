@@ -24,7 +24,7 @@ public class DataSourceService {
 	}
 
 	public DataSource get(String id){
-		return repository.getOne(id);
+		return repository.getReferenceById(id);
 	}
 	
 	public DataSource save(DataSource datasource){

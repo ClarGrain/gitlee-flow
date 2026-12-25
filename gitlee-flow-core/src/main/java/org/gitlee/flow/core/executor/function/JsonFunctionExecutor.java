@@ -5,7 +5,7 @@ import org.gitlee.flow.annotation.Example;
 import org.gitlee.flow.executor.FunctionExecutor;
 import org.springframework.stereotype.Component;
 
-import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson2.JSON;
 
 /**
  * Json和String互相转换 工具类 防止NPE 

@@ -30,8 +30,8 @@
 				<artifactId>spring-boot-maven-plugin</artifactId>
 				<configuration>
 					<finalName>gitlee-flow</finalName>
-					<source>1.8</source>
-					<target>1.8</target>
+					<source>17</source>
+					<target>17</target>
 					<encoding>UTF-8</encoding>
 					<mainClass>org.gitlee.flow.GitleeApplication</mainClass>
 				</configuration>

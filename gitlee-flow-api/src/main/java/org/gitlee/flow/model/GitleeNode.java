@@ -7,7 +7,7 @@ import java.util.Map;
 
 import org.apache.commons.text.StringEscapeUtils;
 
-import com.alibaba.fastjson.JSONArray;
+import com.alibaba.fastjson2.JSONArray;
 
 
 /**

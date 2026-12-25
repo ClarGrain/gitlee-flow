@@ -1,43 +1,40 @@
 package org.gitlee.flow.model;
 
 import java.io.IOException;
-import java.lang.reflect.Type;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Date;
 
-import javax.websocket.Session;
+import jakarta.websocket.Session;
 
 import org.apache.commons.lang3.time.DateFormatUtils;
 import org.gitlee.flow.context.GitleeContext;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.serializer.JSONSerializer;
-import com.alibaba.fastjson.serializer.ObjectSerializer;
-import com.alibaba.fastjson.serializer.SerializeConfig;
-import com.alibaba.fastjson.serializer.SerializerFeature;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.filter.ValueFilter;
 
 /**
  * WebSocket通讯中爬虫的上下文域
  * @author Administrator
  *
  */
-public class GitleeWebSocketContext extends GitleeContext implements ObjectSerializer{
+public class GitleeWebSocketContext extends GitleeContext {
 
 	private static final long serialVersionUID = -1205530535069540245L;
-	
+
 	private Session session;
-	
-	private SerializeConfig serializeConfig;
-	
+
+	/** Long/BigDecimal/BigInteger 序列化为字符串，避免前端精度丢失（fastjson2 ValueFilter 实现） */
+	private static final ValueFilter NUMBER_AS_STRING = (object, name, value) -> {
+		if (value instanceof Long || value instanceof BigDecimal || value instanceof BigInteger) {
+			return value.toString();
+		}
+		return value;
+	};
+
 	public GitleeWebSocketContext(Session session) {
 		super();
 		this.session = session;
-		this.serializeConfig = new SerializeConfig();
-		this.serializeConfig.put(Long.TYPE, this);
-		this.serializeConfig.put(Long.class, this);
-		this.serializeConfig.put(BigDecimal.class, this);
-		this.serializeConfig.put(BigInteger.class, this);
 	}
 
 	@Override
@@ -49,12 +46,12 @@ public class GitleeWebSocketContext extends GitleeContext implements ObjectSeria
 	public void log(GitleeLog log) {
 		write(new WebSocketEvent<>("log", DateFormatUtils.format(new Date(), "yyyy-MM-dd HH:mm:ss.SSS"), log));
 	}
-	
+
 	public <T> void write(WebSocketEvent<T> event){
 		synchronized (session) {
 			if (session.isOpen()) {
 				try {
-					session.getBasicRemote().sendText(JSON.toJSONString(event,this.serializeConfig));
+					session.getBasicRemote().sendText(JSON.toJSONString(event, NUMBER_AS_STRING));
 				} catch (IOException e) {
 					//忽略异常
 				}
@@ -62,17 +59,4 @@ public class GitleeWebSocketContext extends GitleeContext implements ObjectSeria
 		}
 	}
 
-	@Override
-	public void write(JSONSerializer serializer, Object object, Object fieldName, Type fieldType, int features) throws IOException {
-		if(object == null){
-			if(serializer.isEnabled(SerializerFeature.WriteNullNumberAsZero)){
-				serializer.out.write("0");
-			}else{
-				serializer.out.writeNull();
-			}
-			return;
-		}
-		serializer.out.writeString(object.toString());
-	}
-	
 }

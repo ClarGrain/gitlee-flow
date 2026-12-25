@@ -2,12 +2,12 @@ package org.gitlee.flow.core.model;
 
 import java.util.Date;
 
-import javax.persistence.Entity;
-import javax.persistence.GeneratedValue;
-import javax.persistence.Id;
-import javax.persistence.Table;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
-import org.hibernate.annotations.GenericGenerator;
 
 /**
  * 爬虫持久化实体类
@@ -19,8 +19,7 @@ import org.hibernate.annotations.GenericGenerator;
 public class GitleeFlow {
 	
 	@Id
-	@GenericGenerator(name = "uuidGenerator",strategy = "uuid")
-	@GeneratedValue(generator = "uuidGenerator")
+	@GeneratedValue(strategy = GenerationType.UUID)
 	private String id;
 	
 	/**

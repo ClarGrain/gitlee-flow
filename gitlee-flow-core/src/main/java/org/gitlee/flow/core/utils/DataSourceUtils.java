@@ -47,7 +47,7 @@ public class DataSourceUtils {
 	public synchronized static DataSource getDataSource(String dataSourceId){
 		DataSource dataSource = datasources.get(dataSourceId);
 		if(dataSource == null){
-			org.gitlee.flow.core.model.DataSource ds = dataSourceRepository.getOne(dataSourceId);
+			org.gitlee.flow.core.model.DataSource ds = dataSourceRepository.getReferenceById(dataSourceId);
 			if(ds != null){
 				dataSource = createDataSource(ds.getDriverClassName(), ds.getJdbcUrl(), ds.getUsername(), ds.getPassword());
 				datasources.put(dataSourceId, dataSource);

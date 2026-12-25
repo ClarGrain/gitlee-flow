@@ -13,7 +13,7 @@
 
 ## 技术栈
 
-- Java 8 / Spring Boot 2.7
+- Java 17 / Spring Boot 3.5
 - Spring Data JPA + MySQL
 - Quartz 定时调度
 - 前端：Layui + mxGraph 流程图编辑器
@@ -34,7 +34,7 @@ Java 包名：`org.gitlee.flow`
 
 ### 环境要求
 
-- JDK 8
+- JDK 17
 - Maven 3.x
 - MySQL 5.7 / 8.0
 

@@ -2,7 +2,7 @@ package org.gitlee.flow.core.executor.shape;
 
 import java.util.Map;
 
-import javax.transaction.Transactional;
+import jakarta.transaction.Transactional;
 
 import org.gitlee.flow.context.GitleeContext;
 import org.gitlee.flow.core.Gitlee;

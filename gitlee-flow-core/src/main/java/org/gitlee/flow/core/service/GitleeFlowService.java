@@ -6,8 +6,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
-import javax.annotation.PostConstruct;
-import javax.transaction.Transactional;
+import jakarta.annotation.PostConstruct;
+import jakarta.transaction.Transactional;
 
 import org.apache.commons.lang3.StringUtils;
 import org.quartz.CronScheduleBuilder;
@@ -134,7 +134,7 @@ public class GitleeFlowService {
 	}
 	
 	public GitleeFlow get(String id){
-		return repository.getOne(id);
+		return repository.getReferenceById(id);
 	}
 	
 	public List<GitleeFlow> selectOtherFlows(String id){
