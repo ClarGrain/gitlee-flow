@@ -207,7 +207,10 @@ $(function(){
 		}).on("click",".editor-form-node .variable-add",function(){
 			$(this).parent().parent().before('<div class="layui-form-item layui-form-relative"><i class="layui-icon layui-icon-close variable-remove"></i><label class="layui-form-label">变量名</label><div class="layui-input-block"><input type="text" name="variable-name" placeholder="变量名称" autocomplete="off" class="layui-input array"></div></div><div class="layui-form-item"><label class="layui-form-label">变量值</label><div class="layui-input-block array" codemirror="variable-value" placeholder="请输入变量值"></div></div><hr>');
 			renderCodeMirror();
-		}).on("click",".editor-form-node .header-remove,.editor-form-node .parameter-remove,.editor-form-node .variable-remove,.editor-form-node .output-remove",function(){	//移除多行
+		}).on("click",".editor-form-node .extract-add",function(){
+		$(this).parent().parent().before('<div class="layui-form-item layui-form-relative"><i class="layui-icon layui-icon-close extract-remove"></i><label class="layui-form-label">变量名</label><div class="layui-input-block"><input type="text" name="extract-name" placeholder="提取结果存入的变量名" autocomplete="off" class="layui-input array"></div></div><div class="layui-form-item"><label class="layui-form-label">JSONPath</label><div class="layui-input-block"><input type="text" name="extract-path" placeholder="如 $.data.items[0].name" autocomplete="off" class="layui-input array"></div></div><hr>');
+		layui.form.render();
+}).on("click",".editor-form-node .header-remove,.editor-form-node .parameter-remove,.editor-form-node .variable-remove,.editor-form-node .output-remove,.editor-form-node .extract-remove",function(){	//移除多行
 			var $dom = $(this).parent();
 			$dom.prev().remove();
 			$dom.next().remove();

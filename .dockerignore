@@ -1,0 +1,10 @@
+.git
+.gitignore
+**/target
+*.iml
+.idea
+.vscode
+*.log
+.DS_Store
+# 本地环境变量不进镜像
+.env

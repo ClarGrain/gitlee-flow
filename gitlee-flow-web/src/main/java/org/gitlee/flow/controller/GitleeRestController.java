@@ -6,6 +6,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.gitlee.flow.core.Gitlee;
+import org.gitlee.flow.core.model.ExecutionRecord;
 import org.gitlee.flow.core.model.GitleeFlow;
 import org.gitlee.flow.core.service.GitleeFlowService;
 import org.gitlee.flow.model.JsonBean;
@@ -36,7 +37,7 @@ public class GitleeRestController {
 		}
 		List<GitleeOutput> outputs = null;
 		try{
-			outputs = gitlee.run(flow,params);	
+			outputs = gitlee.run(flow,params,ExecutionRecord.TRIGGER_REST);	
 		}catch(Exception e){
 			logger.error("执行爬虫失败",e);
 			return new JsonBean<>(-1, "执行失败");

@@ -64,6 +64,48 @@ java -jar gitlee-flow-web/target/gitlee-flow.jar
 
 启动后访问 http://localhost:8088 即可打开流程编辑器。
 
+## Docker 部署
+
+无需本地安装 JDK / Maven / MySQL，一条命令启动应用 + MySQL 8：
+
+```bash
+docker compose up -d --build
+```
+
+启动后访问 http://localhost:8088 。首次启动时 MySQL 会自动执行 `db/gitleeflow.sql`
+初始化表结构与示例流程（「爬取码云GVP」「抓取每日菜价」），数据保存在 Docker
+数据卷 `gitlee-flow-mysql-data` 中，重启不丢失。
+
+常用操作：
+
+```bash
+docker compose ps            # 查看状态（含健康检查）
+docker compose logs -f app   # 查看应用日志
+docker compose down          # 停止（保留数据卷）
+docker compose down -v       # 停止并删除数据卷，下次启动会重新初始化
+```
+
+可通过同目录 `.env` 文件或环境变量覆盖配置：
+
+| 变量 | 说明 | 默认值 |
+| --- | --- | --- |
+| `DB_PASSWORD` | MySQL root 密码（应用与数据库共用） | `gitleeflow` |
+| `DB_USERNAME` | 应用连接数据库的用户名 | `root` |
+| `APP_PORT` | 应用映射到宿主机的端口 | `8088` |
+| `MYSQL_PORT` | MySQL 映射到宿主机的端口 | `3306` |
+| `JAVA_OPTS` | JVM 参数 | `-Xms256m -Xmx512m` |
+
+注意：
+
+- 生产环境请务必修改 `DB_PASSWORD`，且修改后已有数据卷中的 root 密码不会随之
+  变更，需同步在 MySQL 内改密或删除数据卷重新初始化。
+- `DB_USERNAME` 默认使用 root；如改用其他账号，需先在 MySQL 中创建该账号并授权
+  `gitleeflow` 库。
+- 初始化脚本只在数据卷为空时执行一次；更新示例流程后想让已有部署生效，需手动
+  导入 `db/gitleeflow.sql` 或 `docker compose down -v` 后重新启动。
+- 只想单独构建应用镜像：`docker build -t gitlee-flow .`，运行时通过
+  `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` 环境变量指向已有 MySQL。
+
 ## 配置说明
 
 主要配置位于 `gitlee-flow-web/src/main/resources/application.properties`：

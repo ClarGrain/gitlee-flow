@@ -68,9 +68,20 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 	public static final String FOLLOW_REDIRECT = "follow-redirect";
 	
 	public static final String TLS_VALIDATE = "tls-validate";
+
+	/** 请求头模板 id（见 HeaderTemplates），root 全局同名属性为默认值 */
+	public static final String HEADER_TEMPLATE = HttpNodeSupport.HEADER_TEMPLATE;
+
+	/** 代理列表（每行/逗号一条），按 PROXY_STRATEGY 轮换 */
+	public static final String PROXY_POOL = HttpNodeSupport.PROXY_POOL;
+
+	public static final String PROXY_STRATEGY = HttpNodeSupport.PROXY_STRATEGY;
 	
 	@Autowired
 	private ExpressionEngine engine;
+
+	@Autowired
+	private HttpNodeSupport support;
 
 	@Override
 	public String supportShape() {
@@ -124,9 +135,8 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 		}
 		
 		GitleeNode root = context.getRootNode();
-		//设置请求header
-		setRequestHeader(request, root.getListJsonValue(HEADER_NAME,HEADER_VALUE), context, variables);
-		setRequestHeader(request, node.getListJsonValue(HEADER_NAME,HEADER_VALUE), context, variables);
+		//设置请求header：先套请求头模板（全局→节点），再套显式Header（全局→节点，后者覆盖同名）
+		support.applyHeaders(request, node, context, variables, null);
 		String bodyType = node.getStringJsonValue(BODY_TYPE);
 		List<InputStream> streams = null;
 		if("raw".equals(bodyType)){
@@ -147,22 +157,8 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 			setRequestParameter(request,root.getListJsonValue(PARAMETER_NAME,PARAMETER_VALUE), context, variables);
 			setRequestParameter(request,node.getListJsonValue(PARAMETER_NAME,PARAMETER_VALUE),context,variables);
 		}
-		//设置代理
-		String proxy = node.getStringJsonValue(PROXY);
-		if(proxy != null){
-			try {
-				Object value = engine.execute(proxy, variables);
-				if(value != null){
-					String[] proxyArr = value.toString().split(":");
-					if(proxyArr != null && proxyArr.length == 2){
-						request.proxy(proxyArr[0], Integer.parseInt(proxyArr[1]));
-						context.debug("设置代理：{}",proxy);
-					}
-				}
-			} catch (Exception e) {
-				context.error("设置代理出错，异常信息:{}",e);
-			}
-		}
+		//设置代理：节点proxy > 节点代理池 > 全局代理池(root) > 全局代理池(DB/配置)，支持轮换
+		support.applyProxy(request, node, context, variables);
 		try {
 			HttpResponse response = request.execute();
 			String charset = node.getStringJsonValue(RESPONSE_CHARSET);
@@ -249,24 +245,6 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 		}
 	}
 	
-	private void setRequestHeader(HttpRequest request,List<Map<String, String>> headers,GitleeContext context,Map<String,Object> variables){
-		if(headers != null){
-			for (Map<String,String> nameValue : headers) {
-				Object value = null;
-				String headerName = nameValue.get(HEADER_NAME);
-				if(StringUtils.isNotBlank(headerName)){
-					String headerValue = nameValue.get(HEADER_VALUE);
-					try {
-						value = engine.execute(headerValue, variables);
-						context.debug("设置请求Header：{}={}",headerName,value);
-					} catch (Exception e) {
-						context.error("设置请求Header：{}出错,异常信息：{}",headerName,e);
-					}
-					request.header(headerName,value);
-				}
-			}
-		}
-	}
 
 	@Override
 	public List<Grammer> grammers() {

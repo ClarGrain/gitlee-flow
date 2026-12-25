@@ -106,6 +106,18 @@ public class HttpRequest {
 		this.connection.proxy(host, port);
 		return this;
 	}
+
+	/** 使用 java.net.Proxy（支持 HTTP / SOCKS5）；HTTP 代理带账号时加 Proxy-Authorization 头 */
+	public HttpRequest proxy(java.net.Proxy proxy,String username,String password){
+		this.connection.proxy(proxy);
+		if(proxy != null && proxy.type() == java.net.Proxy.Type.HTTP
+				&& username != null && !username.isBlank()){
+			String auth = username + ":" + (password == null ? "" : password);
+			this.connection.header("Proxy-Authorization",
+					"Basic " + java.util.Base64.getEncoder().encodeToString(auth.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+		}
+		return this;
+	}
 	
 	public HttpRequest validateTLSCertificates(boolean value){
 		if(!value){

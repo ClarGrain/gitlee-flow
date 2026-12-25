@@ -5,12 +5,17 @@
 	<title>GitleeFlow</title>
 	<link rel="stylesheet" href="js/layui/css/layui.css" />
 	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
 	<script type="text/javascript" src="js/layui/layui.all.js" ></script>
 </head>
-<body style="padding:5px;">
-<a class="layui-btn layui-btn-sm layui-btn-normal" href="editor.html"><i class="layui-icon">&#xe654;</i> 添加爬虫</a>
-<hr>
-<table class="layui-table" id="table" lay-filter="table"></table>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div><div class="gf-page-title">爬虫列表</div><div class="gf-page-sub">管理全部爬虫流程：编辑编排、配置定时、启用调度或手动运行</div></div>
+		<a class="layui-btn layui-btn-normal" href="editor.html"><i class="layui-icon">&#xe654;</i>添加爬虫</a>
+	</div>
+	<div class="gf-card"><table class="layui-table" id="table" lay-filter="table"></table></div>
+</div>
 <script>
 	var $ = layui.$;
 	var $table = layui.table.render({
@@ -27,52 +32,53 @@
 		},
 		cols : [[{
 			title : '序号',
-			width : 60,
+			width : 44,
 			type : 'numbers',
 			align : 'center'
 		},{
 			title : '爬虫名称',
 			field : 'name',
+			width : 112,
 			templet : function(row){
-				return '<a class="layui-btn layui-btn-sm" href="editor.html?id='+row.id+'">'+row.name+'</a>';
+				return '<a class="layui-btn layui-btn-sm gf-flow-name" href="editor.html?id='+row.id+'">'+row.name+'</a>';
 			}
 		},{
 			title : 'cron表达式',
 			field : 'cron',
-			width : 100,
+			width : 136,
 			templet : function(row){
-				return '<a class="layui-btn layui-btn-sm btn-edit-cron" data-id="'+row.id+'" data-cron="'+row.cron+'">'+(row.cron || '编辑cron')+'</a>';
+				return '<a class="gf-chip'+(row.cron?'':' gf-chip-empty')+' btn-edit-cron" data-id="'+row.id+'" data-cron="'+row.cron+'">'+(row.cron || '编辑 cron')+'</a>';
 			}
 		},{
 			title : '启用',
 			field : 'enabled',
-			width : 80,
+			width : 64,
 			templet : function(row){
 				return '<input type="checkbox" data-cron="'+(row.cron||'')+'" name="switch" lay-skin="switch" value="'+row.id+'" '+(row.enabled == 1 ? 'checked':'')+'>';
 			}
 		},{
 			title : '创建时间',
-			width : 160,
+			width : 138,
 			field : 'createDate',
 			align : 'center'
 		},{
 			title : '上次执行时间',
-			width : 160,
+			width : 138,
 			field : 'lastExecuteTime',
 			align : 'center'
 		},{
 			title : '已执行',
-			width : 100,
 			field : 'executeCount',
+			width : 58,
 			align : 'center'
 		},{
 			title : '下次执行时间',
-			width : 160,
+			width : 138,
 			field : 'nextExecuteTime',
 			align : 'center'
 		},{
 			title : '操作',
-			width : 120,
+			width : 134,
 			align : 'center',
 			templet : '#buttons'
 		}]]

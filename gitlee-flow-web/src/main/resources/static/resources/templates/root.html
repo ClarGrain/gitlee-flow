@@ -19,6 +19,40 @@
     				<input type="text" name="threadCount" placeholder="请输入线程数" autocomplete="off" class="layui-input" value="{{=d.data.object.threadCount}}">
     			</div>
     		</div>
+		<div class="layui-form-item">
+			<label class="layui-form-label">请求头模板</label>
+			<div class="layui-input-block">
+				<select name="header-template">
+					<option value="" {{!d.data.object['header-template'] ? 'selected':''}}>不套模板/跟随全局</option>
+					<option value="chrome-windows" {{d.data.object['header-template'] == 'chrome-windows' ? 'selected':''}}>Chrome / Windows</option>
+					<option value="chrome-mac" {{d.data.object['header-template'] == 'chrome-mac' ? 'selected':''}}>Chrome / macOS</option>
+					<option value="edge-windows" {{d.data.object['header-template'] == 'edge-windows' ? 'selected':''}}>Edge / Windows</option>
+					<option value="firefox-windows" {{d.data.object['header-template'] == 'firefox-windows' ? 'selected':''}}>Firefox / Windows</option>
+					<option value="safari-mac" {{d.data.object['header-template'] == 'safari-mac' ? 'selected':''}}>Safari / macOS</option>
+					<option value="mobile-android" {{d.data.object['header-template'] == 'mobile-android' ? 'selected':''}}>Chrome / Android</option>
+					<option value="mobile-ios" {{d.data.object['header-template'] == 'mobile-ios' ? 'selected':''}}>Safari / iOS</option>
+					<option value="api-json" {{d.data.object['header-template'] == 'api-json' ? 'selected':''}}>JSON API 客户端</option>
+					<option value="curl" {{d.data.object['header-template'] == 'curl' ? 'selected':''}}>curl</option>
+					<option value="random" {{d.data.object['header-template'] == 'random' ? 'selected':''}}>随机浏览器模板</option>
+					<option value="none" {{d.data.object['header-template'] == 'none' ? 'selected':''}}>不套模板</option>
+				</select>
+			</div>
+		</div>
+		<div class="layui-form-item">
+			<label class="layui-form-label">代理池</label>
+			<div class="layui-input-block">
+				<textarea name="proxy-pool" placeholder="每行一个代理，如 http://127.0.0.1:7890；留空用全局代理池" class="layui-textarea">{{=d.data.object['proxy-pool'] || ''}}</textarea>
+			</div>
+		</div>
+		<div class="layui-form-item">
+			<label class="layui-form-label">代理轮换</label>
+			<div class="layui-input-block">
+				<select name="proxy-strategy">
+					<option value="round-robin" {{d.data.object['proxy-strategy'] != 'random' ? 'selected':''}}>轮询 round-robin</option>
+					<option value="random" {{d.data.object['proxy-strategy'] == 'random' ? 'selected':''}}>随机 random</option>
+				</select>
+			</div>
+		</div>
     	</form>
     </div>
     <div class="layui-tab-item">

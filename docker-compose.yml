@@ -1,0 +1,59 @@
+# gitlee-flow 一键部署：应用 + MySQL 8
+# 用法：docker compose up -d --build，然后访问 http://localhost:8088
+# 可在同目录 .env 中覆盖 DB_PASSWORD / DB_USERNAME / APP_PORT 等变量。
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gitlee-flow:latest
+    container_name: gitlee-flow-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8088}:8088"
+    environment:
+      # 容器内通过服务名 mysql 访问数据库
+      DB_URL: "jdbc:mysql://mysql:3306/gitleeflow?useSSL=false&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai"
+      DB_USERNAME: "${DB_USERNAME:-root}"
+      DB_PASSWORD: "${DB_PASSWORD:-gitleeflow}"
+      JAVA_OPTS: "${JAVA_OPTS:--Xms256m -Xmx512m}"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+
+  mysql:
+    image: mysql:8.0
+    container_name: gitlee-flow-mysql
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_DATABASE: gitleeflow
+      MYSQL_ROOT_PASSWORD: "${DB_PASSWORD:-gitleeflow}"
+      TZ: Asia/Shanghai
+    ports:
+      # 如不需要从宿主机直连数据库，可删除这一段
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      # 数据卷：流程与数据源配置持久化
+      - mysql-data:/var/lib/mysql
+      # 首次启动（数据卷为空）时自动执行初始化脚本，含示例流程；
+      # 已有数据卷时不会重复执行，如需重置请先 docker compose down -v
+      - ./db/gitleeflow.sql:/docker-entrypoint-initdb.d/01-gitleeflow.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 10
+
+volumes:
+  mysql-data:
+    name: gitlee-flow-mysql-data

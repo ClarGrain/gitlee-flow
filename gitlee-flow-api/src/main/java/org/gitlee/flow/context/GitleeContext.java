@@ -1,6 +1,7 @@
 package org.gitlee.flow.context;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,26 @@ public class GitleeContext extends HashMap<String, Object>{
 	
 	private GitleeNode rootNode;
 	
-	private boolean running = true; 
+	private boolean running = true;
+
+	/** 本次执行中节点级错误（线程安全），用于执行历史判定成败与记录错误信息 */
+	private final List<String> errors = Collections.synchronizedList(new ArrayList<>());
+
+	public void addError(String error){
+		if(error != null && !error.isBlank()){
+			this.errors.add(error);
+		}
+	}
+
+	public List<String> getErrors(){
+		synchronized(this.errors){
+			return new ArrayList<>(this.errors);
+		}
+	}
+
+	public boolean hasErrors(){
+		return !this.errors.isEmpty();
+	}
 	
 	public List<GitleeOutput> getOutputs() {
 		return outputs;

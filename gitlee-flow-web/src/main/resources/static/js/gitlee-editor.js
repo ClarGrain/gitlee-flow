@@ -80,11 +80,14 @@ GitleeEditor.prototype.configureStylesheet = function(){
 	var style = new Object();
 	style = this.graph.getStylesheet().getDefaultEdgeStyle();
 	//style[mxConstants.STYLE_EDGE] = mxEdgeStyle.OrthConnector;
-	style[mxConstants.STYLE_STROKECOLOR] = 'black';
+	style[mxConstants.STYLE_STROKECOLOR] = '#6366f1';
 	style[mxConstants.STYLE_STROKEWIDTH] = '2';
+	style[mxConstants.STYLE_ROUNDED] = '1';
 	style = this.graph.getStylesheet().getDefaultVertexStyle();
-	style[mxConstants.STYLE_STROKECOLOR] = 'black';
+	style[mxConstants.STYLE_STROKECOLOR] = '#c7d2fe';
 	style[mxConstants.STYLE_FONTSIZE] = 12;
+	style[mxConstants.STYLE_FONTFAMILY] = '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
+	style[mxConstants.STYLE_FONTCOLOR] = '#334155';
 	this.graph.alternateEdgeStyle = 'elbow=vertical';
 }
 GitleeEditor.prototype.deleteSelectCells = function(){
@@ -124,7 +127,9 @@ GitleeEditor.prototype.addShape = function(shape,label,element,defaultAdd){
 	style[mxConstants.STYLE_IMAGE_HEIGHT] = 32;
 	style[mxConstants.STYLE_IMAGE] = element.src;
 	style[mxConstants.STYLE_PERIMETER] = mxPerimeter.RectanglePerimeter;
-	style[mxConstants.STYLE_FONTCOLOR] = '#000000';
+	style[mxConstants.STYLE_FONTCOLOR] = '#334155';
+	style[mxConstants.STYLE_FONTSIZE] = 12;
+	style[mxConstants.STYLE_FONTFAMILY] = '-apple-system,"PingFang SC","Microsoft YaHei",sans-serif';
 	style[mxConstants.STYLE_SPACING_TOP] = -26;
 	this.graph.getStylesheet().putCellStyle(shape,style);
 	var _this = this;
@@ -143,7 +148,7 @@ GitleeEditor.prototype.addShape = function(shape,label,element,defaultAdd){
 		_this.graph.setSelectionCell(cell);
 	}
 	var dragElt = document.createElement('div');
-	dragElt.style.border = 'dashed black 1px';
+	dragElt.style.border = 'dashed #6366f1 1.5px';dragElt.style.borderRadius = '10px';dragElt.style.background = 'rgba(99,102,241,.08)';
 	dragElt.style.width = '32px';
 	dragElt.style.height = '32px';
 	var ds = mxUtils.makeDraggable(element, this.graph, funct, dragElt, 0, 0, true, true);

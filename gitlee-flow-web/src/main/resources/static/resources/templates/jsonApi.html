@@ -1,0 +1,210 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title">
+    <li class="layui-this">基本配置</li>
+    <li>参数</li>
+    <li>Header</li>
+    <li>Body</li>
+    <li>字段提取</li>
+  </ul>
+  <div class="layui-tab-content editor-form-node">
+    <div class="layui-tab-item layui-show">
+    	<form class="layui-form">
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">节点名称</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环次数</label>
+    			<div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">延迟时间</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="sleep" placeholder="请输入延迟时间" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.sleep}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">超时时间</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="timeout" placeholder="请输入超时时间" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.timeout}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">URL</label>
+    			<div class="layui-input-block" codemirror="url" data-value="{{=d.data.object.url}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">请求方法</label>
+    			<div class="layui-input-block">
+    				<select name="method">
+    					<option value="GET" {{d.data.object.method == 'GET' ? 'selected':''}}>GET</option>
+    					<option value="POST" {{d.data.object.method == 'POST' ? 'selected':''}}>POST</option>
+    					<option value="PUT" {{d.data.object.method == 'PUT' ? 'selected':''}}>PUT</option>
+    					<option value="DELETE" {{d.data.object.method == 'DELETE' ? 'selected':''}}>DELETE</option>
+    					<option value="PATCH" {{d.data.object.method == 'PATCH' ? 'selected':''}}>PATCH</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">结果变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="result-variable" placeholder="JSON根对象变量名，默认 json" autocomplete="off" class="layui-input input-default" value="{{=d.data.object['result-variable']}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">请求头模板</label>
+    			<div class="layui-input-block">
+    				<select name="header-template">
+    					<option value="" {{!d.data.object['header-template'] ? 'selected':''}}>默认(api-json)</option>
+    					<option value="api-json" {{d.data.object['header-template'] == 'api-json' ? 'selected':''}}>JSON API 客户端</option>
+    					<option value="chrome-windows" {{d.data.object['header-template'] == 'chrome-windows' ? 'selected':''}}>Chrome / Windows</option>
+    					<option value="chrome-mac" {{d.data.object['header-template'] == 'chrome-mac' ? 'selected':''}}>Chrome / macOS</option>
+    					<option value="edge-windows" {{d.data.object['header-template'] == 'edge-windows' ? 'selected':''}}>Edge / Windows</option>
+    					<option value="firefox-windows" {{d.data.object['header-template'] == 'firefox-windows' ? 'selected':''}}>Firefox / Windows</option>
+    					<option value="safari-mac" {{d.data.object['header-template'] == 'safari-mac' ? 'selected':''}}>Safari / macOS</option>
+    					<option value="mobile-android" {{d.data.object['header-template'] == 'mobile-android' ? 'selected':''}}>Chrome / Android</option>
+    					<option value="mobile-ios" {{d.data.object['header-template'] == 'mobile-ios' ? 'selected':''}}>Safari / iOS</option>
+    					<option value="curl" {{d.data.object['header-template'] == 'curl' ? 'selected':''}}>curl</option>
+    					<option value="random" {{d.data.object['header-template'] == 'random' ? 'selected':''}}>随机浏览器模板</option>
+    					<option value="none" {{d.data.object['header-template'] == 'none' ? 'selected':''}}>不套模板</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">代理</label>
+    			<div class="layui-input-block" placeholder="host:port，填 none 直连" codemirror="proxy" data-value="{{=d.data.object.proxy}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">代理池</label>
+    			<div class="layui-input-block">
+    				<textarea name="proxy-pool" placeholder="每行一个代理，如 http://127.0.0.1:7890" class="layui-textarea">{{=d.data.object['proxy-pool'] || ''}}</textarea>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">代理轮换</label>
+    			<div class="layui-input-block">
+    				<select name="proxy-strategy">
+    					<option value="round-robin" {{d.data.object['proxy-strategy'] != 'random' ? 'selected':''}}>轮询 round-robin</option>
+    					<option value="random" {{d.data.object['proxy-strategy'] == 'random' ? 'selected':''}}>随机 random</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">HTTP错误失败</label>
+    			<div class="layui-input-block">
+    				<input type="checkbox" value="fail-on-http-error" lay-skin="switch" {{d.data.object['fail-on-http-error'] == '0' ? '' : 'checked'}}/>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">跟随重定向</label>
+    			<div class="layui-input-block">
+    				<input type="checkbox" value="follow-redirect" lay-skin="switch" {{d.data.object['follow-redirect'] == '0' ? '' : 'checked'}}/>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">TLS证书验证</label>
+    			<div class="layui-input-block">
+    				<input type="checkbox" value="tls-validate" lay-skin="switch" {{d.data.object['tls-validate'] == '0' ? '' : 'checked'}}/>
+    			</div>
+    		</div>
+    	</form>
+    </div>
+    <div class="layui-tab-item">
+    	<form class="layui-form">
+    		{{# layui.each(d.data.object['parameter-name'],function(index){ }}
+    			<div class="layui-form-item layui-form-relative">
+    				<i class="layui-icon layui-icon-close parameter-remove"></i>
+    				<label class="layui-form-label">参数名</label>
+    				<div class="layui-input-block">
+    					<input type="text" name="parameter-name" placeholder="请输入参数名" autocomplete="off" class="layui-input array" value="{{=d.data.object['parameter-name'][index]}}">
+    				</div>
+    			</div>
+    			<div class="layui-form-item">
+    				<label class="layui-form-label">参数值</label>
+    				<div class="layui-input-block array" placeholder="请输入参数值" codemirror="parameter-value" data-value="{{=d.data.object['parameter-value'][index]}}"></div>
+    			</div>
+    			<hr>
+    		{{# }) }}
+    		<div class="layui-form-item">
+    			<div class="layui-input-block">
+    				<button class="layui-btn parameter-add" type="button">添加一个参数</button>
+    			</div>
+    		</div>
+    	</form>
+    </div>
+    <div class="layui-tab-item">
+    	<form class="layui-form">
+    		{{# layui.each(d.data.object['header-name'],function(index){ }}
+    			<div class="layui-form-item layui-form-relative">
+    				<i class="layui-icon layui-icon-close header-remove"></i>
+    				<label class="layui-form-label">header名</label>
+    				<div class="layui-input-block">
+    					<input type="text" name="header-name" placeholder="请输入header名" autocomplete="off" class="layui-input array" value="{{=d.data.object['header-name'][index]}}">
+    				</div>
+    			</div>
+    			<div class="layui-form-item">
+    				<label class="layui-form-label">header值</label>
+    				<div class="layui-input-block array" placeholder="请输入header值" codemirror="header-value" data-value="{{=d.data.object['header-value'][index]}}"></div>
+    			</div>
+    			<hr>
+    		{{# }) }}
+    		<div class="layui-form-item">
+    			<div class="layui-input-block">
+    				<button class="layui-btn header-add" type="button">添加一个Header</button>
+    			</div>
+    		</div>
+    	</form>
+    </div>
+    <div class="layui-tab-item">
+    	<form class="layui-form">
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">类型</label>
+    			<div class="layui-input-block">
+    				<select name="body-type">
+    					<option value="none" {{d.data.object['body-type'] == 'none' || !d.data.object['body-type'] ? 'selected':''}}>none</option>
+    					<option value="json" {{d.data.object['body-type'] == 'json' ? 'selected':''}}>json</option>
+    					<option value="form" {{d.data.object['body-type'] == 'form' ? 'selected':''}}>form</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">JSON内容</label>
+    			<div class="layui-input-block" style="height:200px;" placeholder="请输入JSON请求体，可用表达式" codemirror="request-body" data-value="{{=d.data.object['request-body']}}"></div>
+    		</div>
+    	</form>
+    </div>
+    <div class="layui-tab-item">
+    	<form class="layui-form">
+    		{{# layui.each(d.data.object['extract-name'],function(index){ }}
+    			<div class="layui-form-item layui-form-relative">
+    				<i class="layui-icon layui-icon-close extract-remove"></i>
+    				<label class="layui-form-label">变量名</label>
+    				<div class="layui-input-block">
+    					<input type="text" name="extract-name" placeholder="提取结果存入的变量名" autocomplete="off" class="layui-input array" value="{{=d.data.object['extract-name'][index]}}">
+    				</div>
+    			</div>
+    			<div class="layui-form-item">
+    				<label class="layui-form-label">JSONPath</label>
+    				<div class="layui-input-block">
+    					<input type="text" name="extract-path" placeholder="如 $.data.items[0].name 或 data.total" autocomplete="off" class="layui-input array" value="{{=d.data.object['extract-path'][index]}}">
+    				</div>
+    			</div>
+    			<hr>
+    		{{# }) }}
+    		<div class="layui-form-item">
+    			<div class="layui-input-block">
+    				<button class="layui-btn extract-add" type="button">添加一个提取字段</button>
+    			</div>
+    		</div>
+    	</form>
+    </div>
+  </div>
+</div>

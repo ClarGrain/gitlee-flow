@@ -6,20 +6,23 @@
 		<link rel="stylesheet" href="js/layui/css/layui.css" />
 		<link rel="stylesheet" href="css/layui-blue.css" />
 		<link rel="stylesheet" href="css/index.css" />
+		<link rel="stylesheet" href="css/modern.css" />
 		<script type="text/javascript" src="js/layui/layui.all.js" ></script>
 		<script type="text/javascript" src="js/index.js" ></script>
 	</head>
 	<body class="layui-layout layui-layout-admin">
 		<div class="layui-header">
-			<div class="layui-logo">GitleeFlow v1.0平台</div>
+			<div class="layui-logo"><span class="gf-logo-mark">◈</span>GitleeFlow<span class="gf-logo-ver">v1.0</span></div>
 			<ul class="layui-nav layui-layout-left"></ul>
 		</div>
 		<div class="layui-side">
 			<div class="layui-side-scroll menu-list">
 				<ul class="layui-nav layui-nav-tree">
-					<li class="layui-nav-item layui-nav-itemed layui-this"><a data-link="gitleeList.html" title="爬虫列表">爬虫列表</a></li>
-					<li class="layui-nav-item layui-nav-itemed"><a data-link="datasources.html" title="数据源管理">数据源管理</a></li>
+					<li class="layui-nav-item layui-nav-itemed layui-this"><a data-link="gitleeList.html" data-icon="▦" title="爬虫列表">爬虫列表</a></li>
+					<li class="layui-nav-item layui-nav-itemed"><a data-link="datasources.html" data-icon="⛁" title="数据源管理">数据源管理</a></li>
+					<li class="layui-nav-item layui-nav-itemed"><a data-link="history.html" data-icon="◷" title="运行记录">运行记录</a></li>
 				</ul>
+				<div class="gf-side-foot"><b>可视化爬虫流程</b><br>拖拽节点、连线编排，定时调度与一键运行。</div>
 			</div>
 		</div>
 		<div class="layui-body">

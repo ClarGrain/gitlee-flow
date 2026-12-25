@@ -9,6 +9,7 @@ import org.quartz.JobExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.gitlee.flow.core.Gitlee;
+import org.gitlee.flow.core.model.ExecutionRecord;
 import org.gitlee.flow.core.model.GitleeFlow;
 import org.gitlee.flow.core.service.GitleeFlowService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,18 +41,18 @@ public class GitleeJob extends QuartzJobBean{
 		}
 		JobDataMap dataMap = context.getMergedJobDataMap();
 		GitleeFlow gitleeFlow = (GitleeFlow) dataMap.get(GitleeJobManager.JOB_PARAM_NAME);
-		run(gitleeFlow,context.getNextFireTime());
+		run(gitleeFlow,context.getNextFireTime(),ExecutionRecord.TRIGGER_SCHEDULED);
 	}
 	
 	public void run(String id){
-		run(gitleeFlowServiceProvider.getObject().get(id),null);
+		run(gitleeFlowServiceProvider.getObject().get(id),null,ExecutionRecord.TRIGGER_MANUAL);
 	}
 	
-	public void run(GitleeFlow gitleeFlow,Date nextExecuteTime){
+	public void run(GitleeFlow gitleeFlow,Date nextExecuteTime,String triggerType){
 		Date now = new Date();
 		try {
 			logger.info("开始执行任务{}",gitleeFlow.getName());
-			gitleeProvider.getObject().run(gitleeFlow);
+			gitleeProvider.getObject().run(gitleeFlow,new java.util.HashMap<>(),triggerType);
 			logger.info("执行任务{}完毕，下次执行时间：{}",gitleeFlow.getName(),nextExecuteTime == null ? null: DateFormatUtils.format(nextExecuteTime, "yyyy-MM-dd HH:mm:ss"));
 		} catch (Exception e) {
 			logger.error("执行任务{}出错",gitleeFlow.getName(),e);

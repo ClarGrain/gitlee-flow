@@ -1,0 +1,60 @@
+package org.gitlee.flow.core.config;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+/**
+ * 新增表（执行历史 / 代理池）的幂等建表：MySQL 8 与 H2 MySQL 兼容模式均可执行，
+ * 因此 ddl-auto=none 时新表也能自动建好；存量库无需手工跑 SQL（db/gitleeflow.sql 同步了建表语句）。
+ * 建表/建索引失败只告警不阻断启动（如权限不足时由运维按 SQL 脚本建表）。
+ */
+@Component
+@Order(0)
+public class SchemaInitializer implements ApplicationRunner {
+
+	private static final Logger log = LoggerFactory.getLogger(SchemaInitializer.class);
+
+	private final JdbcTemplate jdbcTemplate;
+
+	public SchemaInitializer(JdbcTemplate jdbcTemplate) {
+		this.jdbcTemplate = jdbcTemplate;
+	}
+
+	@Override
+	public void run(ApplicationArguments args) {
+		exec("create table if not exists sp_execution_record ("
+				+ "id varchar(32) not null, flow_id varchar(32), flow_name varchar(128), "
+				+ "trigger_type varchar(16), status varchar(16), start_time datetime, end_time datetime, "
+				+ "duration_ms bigint, output_count int, error_message text, create_date datetime, "
+				+ "primary key (id))");
+		exec("create table if not exists sp_proxy ("
+				+ "id varchar(32) not null, host varchar(255), port int, protocol varchar(16), "
+				+ "username varchar(128), password varchar(255), enabled char(1) default '1', "
+				+ "remark varchar(255), create_date datetime, primary key (id))");
+		// 索引：MySQL 不支持 create index if not exists，重复创建会报错，忽略即可；H2 支持该语法
+		execQuiet("create index idx_exec_flow_time on sp_execution_record (flow_id, start_time)");
+		execQuiet("create index idx_exec_status_time on sp_execution_record (status, start_time)");
+		execQuiet("create index idx_proxy_enabled on sp_proxy (enabled)");
+	}
+
+	private void exec(String sql) {
+		try {
+			jdbcTemplate.execute(sql);
+		} catch (Exception e) {
+			log.warn("自动建表失败（可按 db/gitleeflow.sql 手工建表）: {} -> {}", sql, e.getMessage());
+		}
+	}
+
+	private void execQuiet(String sql) {
+		try {
+			jdbcTemplate.execute(sql);
+		} catch (Exception e) {
+			log.debug("建索引跳过（可能已存在）: {} -> {}", sql, e.getMessage());
+		}
+	}
+}
