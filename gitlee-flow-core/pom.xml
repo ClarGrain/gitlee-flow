@@ -38,7 +38,7 @@
 		<dependency>
 			<groupId>org.jsoup</groupId>
 			<artifactId>jsoup</artifactId>
-			<version>1.18.3</version>
+			<version>1.23.2</version>
 		</dependency>
 		<!-- JsoupXpath 已移除：与 Hibernate 6 的 ANTLR 4.13 不兼容，XPath 改用 JDK 实现 -->
 <dependency>
