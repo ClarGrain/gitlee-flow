@@ -13,21 +13,9 @@
 
 ## 界面预览
 
-**流程列表**：管理爬虫流程，支持启停、Cron 调度与手动运行。
+流程列表、流程编辑器、数据源管理、运行记录动态预览：
 
-![流程列表](docs/images/beauty-list.png)
-
-**流程编辑器**：拖拽节点连线编排抓取流程，右侧配置节点属性。
-
-![流程编辑器](docs/images/beauty-editor.png)
-
-**数据源管理**：维护 MySQL 等数据源连接，抓取结果可直接落库。
-
-![数据源管理](docs/images/beauty-datasource.png)
-
-**运行记录**：查看每次执行的触发方式、状态、耗时与失败原因，统计成功率。
-
-![运行记录](docs/images/beauty-history.png)
+![界面动态预览](docs/images/preview.gif)
 
 ## 技术栈
 
