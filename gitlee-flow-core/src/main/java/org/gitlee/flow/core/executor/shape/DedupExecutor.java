@@ -13,6 +13,8 @@ import org.springframework.stereotype.Component;
  * 属性：dedup-source 表达式（集合/单值）/ dedup-key-field（Map 字段名，空=元素本身）/
  * dedup-scope（隔离域，默认流程名）/ dedup-strategy skip|update（update=已采也放行但标记）/
  * dedup-target 目标变量（默认 dedup-result，同时写 dedupResult、dedupNewCount、dedupSkipCount）。
+ * 标记延迟落库：执行中只查库+context 内暂存本地判重，输出成功落库后统一 flush，
+ * 进程被杀不丢数据（见 GitleeContext.PendingDedupMark）。
  */
 @Component
 public class DedupExecutor implements ShapeExecutor, Grammerable {
@@ -38,7 +40,21 @@ public class DedupExecutor implements ShapeExecutor, Grammerable {
         List<Object> kept=new ArrayList<>(); int skipped=0;
         for(Object item:items){
             String key=keyOf(item,keyField);
-            boolean isNew=context.isDebugMode() ? true : dedupService.markIfNew(scope,key,null); // 调试隔离：不写去重库，全部模拟放行
+            boolean isNew;
+            if(context.isDebugMode()){
+                // 调试隔离：不写去重库，仅本 context 本地判重（identity 用规范化 hash，
+                // 与正式判重一致，等价 URL 写法只放行一次）
+                isNew=context.markDebugDedupIfNew(scope,DedupService.hash(scope,key));
+            }else{
+                // 不立即写去重库：先查库判跨执行重复，再暂存标记到 context 做批内
+                // 本地判重；标记在执行收尾、输出成功落库后统一 flush。进程被杀时
+                // 标记未落库、输出也未落库，重启重跑不会被误跳过丢数据。
+                // update 策略同样暂存：已采 key 放行，flush 时 markIfNew 刷新 hit_count；
+                // 本执行内重复 key 每次都放行（与原语义一致），occurrences 累计命中。
+                boolean seenInDb=dedupService.seen(scope,key);
+                boolean localFirst=context.addPendingDedupMark(scope,key,DedupService.hash(scope,key));
+                isNew=localFirst&&!seenInDb;
+            }
             if(isNew||update) kept.add(item); else skipped++;
         }
         String target=StringUtils.defaultIfBlank(node.getStringJsonValue("dedup-target"),"dedup-result").trim();

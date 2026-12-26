@@ -88,8 +88,10 @@ public class DebugCheckpointExportTest {
 		} catch (ReflectiveOperationException e) {
 			throw new AssertionError(e);
 		}
-		assertEquals(500, ExecutionOutputService.decodeCursor(ExecutionOutputService.encodeCursor(500)), "cursor roundtrip");
-		assertEquals(-1, ExecutionOutputService.decodeCursor("not-a-cursor!!"), "bad cursor");
+		var cursor = new ExecutionOutputService.Cursor(1700000010000L, 1700000000000L, 3, 500, "abc123");
+		assertEquals(cursor, ExecutionOutputService.decodeCursor(ExecutionOutputService.encodeCursor(cursor)),
+				"cursor roundtrip");
+		assertEquals(null, ExecutionOutputService.decodeCursor("not-a-cursor!!"), "bad cursor");
 		String hash = ApiKeyService.hash("gf_test");
 		if (hash.length() != 64 || hash.contains("gf_test")) throw new AssertionError("api key hash");
 	}

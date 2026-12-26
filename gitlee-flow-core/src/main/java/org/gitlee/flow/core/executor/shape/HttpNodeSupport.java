@@ -70,6 +70,9 @@ public class HttpNodeSupport {
 				}
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
+				throw new java.util.concurrent.CancellationException("节点延迟被取消/超时中断");
+			} catch (java.util.concurrent.CancellationException e) {
+				throw e;
 			} catch (Exception e) {
 				context.debug("延迟执行出错: {}", e);
 			}
@@ -170,7 +173,7 @@ public class HttpNodeSupport {
 		}
 		// 2) 节点代理池
 		String nodePool = evalText(node.getStringJsonValue(PROXY_POOL), context, variables);
-		ProxyEntry entry = proxyPoolService.pickFromText(nodePool, strategy);
+		ProxyEntry entry = pickProxy(nodePool, strategy, context);
 		if (entry != null) {
 			setProxy(request, entry, context, "节点代理池");
 			return;
@@ -178,14 +181,15 @@ public class HttpNodeSupport {
 		// 3) 全局(root)代理池
 		if (root != null) {
 			String rootPool = evalText(root.getStringJsonValue(PROXY_POOL), context, variables);
-			entry = proxyPoolService.pickFromText(rootPool, strategy);
+			entry = pickProxy(rootPool, strategy, context);
 			if (entry != null) {
 				setProxy(request, entry, context, "全局代理池(root)");
 				return;
 			}
 		}
 		// 4) 全局代理池（DB sp_proxy enabled + gitlee.proxy.pool 配置）
-		entry = proxyPoolService.pickGlobal(strategy);
+		entry = context.isDebugMode() ? firstOrNull(proxyPoolService.globalPool())
+				: proxyPoolService.pickGlobal(strategy);
 		if (entry != null) {
 			setProxy(request, entry, context, "全局代理池(DB/配置)");
 		}
@@ -201,7 +205,8 @@ public class HttpNodeSupport {
 		if (credentialService == null) {
 			throw new IllegalStateException("凭据库服务不可用，无法解析 credential=" + ref);
 		}
-		Map<String, String> headers = credentialService.resolveHeaders(ref);
+		Map<String, String> headers = credentialService.resolveHeaders(ref, flowName(context, variables),
+				targetUrl(node, context, variables));
 		headers.forEach(request::header);
 		context.debug("套用登录凭据: {}（{} 个请求头，内容不入日志）", ref, headers.size());
 		return ref;
@@ -218,7 +223,33 @@ public class HttpNodeSupport {
 			throw new IllegalStateException("凭据库服务不可用，无法解析 credential=" + ref);
 		}
 		context.debug("套用登录凭据: {}（内容不入日志）", ref);
-		return credentialService.resolveHeaders(ref);
+		return credentialService.resolveHeaders(ref, flowName(context, variables),
+				targetUrl(node, context, variables));
+	}
+
+	/** 绑定确认用流程名：root flowName 属性（编辑器保存时写入）；无则 null（已绑定凭据将被拒绝）。 */
+	private String flowName(GitleeContext context, Map<String, Object> variables) {
+		String name = context.getRootNode() == null ? null
+				: StringUtils.trimToNull(context.getRootNode().getStringJsonValue("flowName"));
+		if (name == null && variables != null && variables.get("flowName") != null) {
+			name = StringUtils.trimToNull(String.valueOf(variables.get("flowName")));
+		}
+		return name;
+	}
+
+	/** 绑定确认用目标 URL：请求/JSON 节点 url 属性，渲染节点 render-url 属性（表达式求值）。 */
+	private String targetUrl(GitleeNode node, GitleeContext context, Map<String, Object> variables) {
+		String url = evalText(node.getStringJsonValue("url"), context, variables);
+		if (StringUtils.isBlank(url)) {
+			url = evalText(node.getStringJsonValue("render-url"), context, variables);
+		}
+		return StringUtils.trimToNull(url);
+	}
+
+	/** 公平限速分组：流程名优先，否则本次执行 id（每个执行独立分组，防单流程洪泛饿死其他流程）。 */
+	private String flowKey(GitleeContext context) {
+		String name = flowName(context, null);
+		return name != null ? name : context.getId();
 	}
 
 	private String credentialRef(GitleeNode node, GitleeContext context, Map<String, Object> variables) {
@@ -231,6 +262,10 @@ public class HttpNodeSupport {
 
 	/** 按域名限速等待（域名配置 + 节点 rate-interval-ms/rate-qps 取更严格者）；返回等待 ms。 */
 	public long awaitRateLimit(String url, GitleeNode node, GitleeContext context) {
+		// 调试隔离：不占用/推进正式域名限速状态（lastAt/退避为共享状态）
+		if (context.isDebugMode()) {
+			return 0;
+		}
 		if (rateLimitService == null || StringUtils.isBlank(url)) {
 			return 0;
 		}
@@ -238,7 +273,7 @@ public class HttpNodeSupport {
 		if (override <= 0 && context.getRootNode() != null) {
 			override = nodeRateOverrideMs(context.getRootNode());
 		}
-		long waited = rateLimitService.acquire(url, override);
+		long waited = rateLimitService.acquire(url, override, flowKey(context));
 		if (waited > 0) {
 			context.debug("域名限速等待 {}ms: {}", waited, url);
 		}
@@ -259,14 +294,15 @@ public class HttpNodeSupport {
 		}
 		context.incrementRequestCount();
 		robotsHint(url, node, context);
-		if (rateLimitService == null) {
+		// 调试隔离：只计本 context 请求量，不占正式域名并发名额/限速/429 退避
+		if (context.isDebugMode() || rateLimitService == null) {
 			return () -> {};
 		}
 		long override = nodeRateOverrideMs(node);
 		if (override <= 0 && context.getRootNode() != null) {
 			override = nodeRateOverrideMs(context.getRootNode());
 		}
-		return rateLimitService.acquirePermit(url, override);
+		return rateLimitService.acquirePermit(url, override, flowKey(context));
 	}
 
 	/**
@@ -274,7 +310,8 @@ public class HttpNodeSupport {
 	 */
 	public void afterResponse(String url, int status, Map<String, String> headers, String credentialRef,
 			GitleeNode node, GitleeContext context, String body, String finalUrl) {
-		if (rateLimitService != null) {
+		// 调试隔离：429 退避/成功清惩罚是共享生产状态，调试响应不得改写
+		if (rateLimitService != null && !context.isDebugMode()) {
 			if (status == 429) {
 				Long retryAfter = null;
 				if (headers != null) {
@@ -299,8 +336,11 @@ public class HttpNodeSupport {
 			String reason = org.gitlee.flow.core.service.CredentialService.detectAuthFailure(status, body, finalUrl);
 			if (reason != null) {
 				String name = StringUtils.defaultIfBlank(credentialRef, "(未引用凭据)");
-				credentialService.recordAuthAlert(name,
-						"登录态失效（被动检测）: 凭据 " + name + "，" + reason + "，URL=" + url, "CRITICAL");
+				// 调试隔离：只在调试结果里报失效，不写正式告警记录
+				if (!context.isDebugMode()) {
+					credentialService.recordAuthAlert(name,
+							"登录态失效（被动检测）: 凭据 " + name + "，" + reason + "，URL=" + url, "CRITICAL");
+				}
 				throw new IllegalStateException("登录态失效，已停止流程并告警: " + reason + "（凭据 " + name + "）");
 			}
 		}
@@ -337,6 +377,18 @@ public class HttpNodeSupport {
 		} catch (Exception e) {
 			context.debug("robots.txt 检查失败（不拦截）: {}", e.getMessage());
 		}
+	}
+
+	/** 调试隔离：确定性选池首条，不推进正式轮换计数（共享状态） */
+	private ProxyEntry pickProxy(String poolText, String strategy, GitleeContext context) {
+		if (context.isDebugMode()) {
+			return firstOrNull(ProxyPoolService.parseList(poolText));
+		}
+		return proxyPoolService.pickFromText(poolText, strategy);
+	}
+
+	private static ProxyEntry firstOrNull(List<ProxyEntry> pool) {
+		return pool == null || pool.isEmpty() ? null : pool.get(0);
 	}
 
 	private void setProxy(HttpRequest request, ProxyEntry entry, GitleeContext context, String source) {

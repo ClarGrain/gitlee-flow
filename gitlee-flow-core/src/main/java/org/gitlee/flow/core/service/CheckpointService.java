@@ -26,6 +26,9 @@ public class CheckpointService {
 
 	private static final Logger log = LoggerFactory.getLogger(CheckpointService.class);
 
+	/** 续跑租约时长（毫秒）；长续跑靠 renewLease 心跳续期，见 Gitlee.resumeCheckpoint */
+	public static final long LEASE_MS = 30 * 60 * 1000L;
+
 	private final ExecutionCheckpointRepository repository;
 
 	public CheckpointService(ExecutionCheckpointRepository repository) {
@@ -77,6 +80,7 @@ public class CheckpointService {
 			checkpoint.setFailureCategory(category);
 			checkpoint.setStatusCode(statusCode);
 			checkpoint.setSnapshotHtml(snapshotHtml);
+			checkpoint.setLeaseVersion(0L);
 			Date now = new Date();
 			checkpoint.setCreateDate(now);
 			checkpoint.setUpdateDate(now);
@@ -95,43 +99,99 @@ public class CheckpointService {
 		return repository.findFirstByExecutionIdOrderByCreateDateDesc(executionId).orElse(null);
 	}
 
+	/**
+	 * 标记已续跑（写 checkpoint）：必须带抢占租约时拿到的 fencing token 做 CAS。
+	 * 租约已过期被他人抢占时旧持有者命中 0 行、返回 false，不能覆盖新持有者的状态。
+	 * owner/token 为空（未走租约流程）一律拒绝写入。
+	 */
 	@Transactional
-	public void markConsumed(String checkpointId, String resumedExecutionId) {
+	public boolean markConsumed(String checkpointId, String resumedExecutionId, String owner, Long token) {
+		if (checkpointId == null || owner == null || token == null) {
+			log.warn("checkpoint 标记已续跑被拒：缺少租约 fencing token checkpoint={}", checkpointId);
+			return false;
+		}
 		try {
-			repository.findById(checkpointId).ifPresent(checkpoint -> {
-				checkpoint.setStatus(ExecutionCheckpoint.STATUS_CONSUMED);
-				checkpoint.setResumedExecutionId(resumedExecutionId);
-				checkpoint.setUpdateDate(new Date());
-				repository.save(checkpoint);
-			});
+			int updated = repository.casMarkConsumed(checkpointId, owner, token, resumedExecutionId, new Date());
+			if (updated == 0) {
+				log.warn("checkpoint 标记已续跑被拒：租约已被抢占或状态已变更 checkpoint={} owner={}",
+						checkpointId, owner);
+			}
+			return updated == 1;
 		} catch (Exception e) {
 			log.warn("checkpoint 标记已续跑失败: {}", e.getMessage());
+			return false;
 		}
 	}
 
 	/**
-	 * 获取续跑租约（防双跑）：已有未过期租约时返回 false。
-	 * 租约默认 30 分钟，续跑完成 markConsumed 后失效。
+	 * 抢占续跑租约（防双跑）：单条 CAS UPDATE（版本校验 + 无租约/已过期/同持有者），
+	 * 并发抢占只有一个成功。成功返回 fencing token（=抢占后 leaseVersion），
+	 * 后续续期/释放/markConsumed 必须带此 token；失败返回 null。
+	 * CAS 因版本被并发改动而落空时重读重试（最多 3 次），租约被他人持有则直接失败。
 	 */
 	@Transactional
-	public boolean acquireLease(String checkpointId, String owner) {
+	public Long acquireLease(String checkpointId, String owner) {
+		if (checkpointId == null || owner == null) {
+			return null;
+		}
 		try {
-			ExecutionCheckpoint checkpoint = repository.findById(checkpointId).orElse(null);
-			if (checkpoint == null || !ExecutionCheckpoint.STATUS_READY.equals(checkpoint.getStatus())) {
-				return false;
+			for (int attempt = 0; attempt < 3; attempt++) {
+				ExecutionCheckpoint checkpoint = repository.findById(checkpointId).orElse(null);
+				if (checkpoint == null || !ExecutionCheckpoint.STATUS_READY.equals(checkpoint.getStatus())) {
+					return null;
+				}
+				Date now = new Date();
+				if (checkpoint.getLeaseUntil() != null && checkpoint.getLeaseUntil().after(now)
+						&& checkpoint.getLeaseOwner() != null && !checkpoint.getLeaseOwner().equals(owner)) {
+					return null;
+				}
+				long expected = checkpoint.getLeaseVersion() == null ? 0L : checkpoint.getLeaseVersion();
+				int updated = repository.casAcquireLease(checkpointId, owner, expected, now,
+						new Date(now.getTime() + LEASE_MS));
+				if (updated == 1) {
+					return expected + 1;
+				}
+				// 版本已被并发改动（他人抢占/释放）：重读后再判断是否可抢
 			}
-			Date now = new Date();
-			if (checkpoint.getLeaseUntil() != null && checkpoint.getLeaseUntil().after(now)
-					&& checkpoint.getLeaseOwner() != null && !checkpoint.getLeaseOwner().equals(owner)) {
-				return false;
-			}
-			checkpoint.setLeaseOwner(owner);
-			checkpoint.setLeaseUntil(new Date(now.getTime() + 30 * 60 * 1000L));
-			checkpoint.setUpdateDate(now);
-			repository.save(checkpoint);
-			return true;
+			return null;
 		} catch (Exception e) {
 			log.warn("checkpoint 获取租约失败: {}", e.getMessage());
+			return null;
+		}
+	}
+
+	/**
+	 * 续期租约：仅当前持有者带当前 fencing token 可续（CAS）。
+	 * 已被抢占（token 失效）返回 false，调用方应停止续跑执行。
+	 */
+	@Transactional
+	public boolean renewLease(String checkpointId, String owner, Long token) {
+		if (checkpointId == null || owner == null || token == null) {
+			return false;
+		}
+		try {
+			Date now = new Date();
+			return repository.casRenewLease(checkpointId, owner, token, now,
+					new Date(now.getTime() + LEASE_MS)) == 1;
+		} catch (Exception e) {
+			log.warn("checkpoint 续期租约失败: {}", e.getMessage());
+			return false;
+		}
+	}
+
+	/**
+	 * 释放租约：仅当前持有者带当前 fencing token 可释放（CAS），释放同时使 token 失效。
+	 * 旧持有者释放不了新持有者的租约。
+	 */
+	@Transactional
+	public boolean releaseLease(String checkpointId, String owner, Long token) {
+		if (checkpointId == null || owner == null || token == null) {
+			return false;
+		}
+		try {
+			return repository.casReleaseLease(checkpointId, owner, token, new Date()) == 1;
+		} catch (Exception e) {
+			log.warn("checkpoint 释放租约失败: {}", e.getMessage());
 			return false;
 		}
 	}

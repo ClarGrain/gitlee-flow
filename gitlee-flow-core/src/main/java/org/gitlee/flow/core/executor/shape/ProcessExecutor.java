@@ -33,6 +33,13 @@ public class ProcessExecutor implements ShapeExecutor{
 	@Override
 	@Transactional
 	public void execute(GitleeNode node, GitleeContext context, Map<String,Object> variables) {
+		if (context.isDebugMode()) {
+			// 调试隔离：子流程可包含写库/发送/导出等任意副作用，调试时只模拟不执行，
+			// 也不借用正式 context 的线程池/输出/checkpoint 状态。
+			variables.put("processResult", "[debug simulated: subflow not executed]");
+			context.info("调试隔离：子流程未真实执行（模拟）flowId={}", node.getStringJsonValue("flowId"));
+			return;
+		}
 		String flowId = node.getStringJsonValue("flowId");
 		GitleeFlow gitleeFlow = gitleeFlowService.get(flowId);
 		if(gitleeFlow != null){

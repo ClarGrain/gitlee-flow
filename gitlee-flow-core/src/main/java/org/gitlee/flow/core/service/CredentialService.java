@@ -13,6 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 登录态凭据库：Cookie/Session/Header 加密存储（AES-GCM，密钥见 CredentialCrypto），
  * 列表脱敏、过期状态（ok/expiring≤提醒天数/expired/none）、到期写入告警中心（sp_alert_record，去重）。
  * 节点引用：credential 属性填凭据 id 或名称（root 全局同名属性为默认值）。
+ * 绑定确认：allowedFlows 非空时只有名单内流程（root flowName）可引用，* 为显式共享；
+ * 凭据 domain 非空时目标 host 必须是该域或其子域，防止把登录态发往任意站点。
+ * 探活熔断：连续 dead 达阈值（默认 3）才拦截，冷却期（默认 30 分钟）后自动放行半开恢复。
  */
 @Service
 public class CredentialService {
@@ -20,10 +23,18 @@ public class CredentialService {
     private final CredentialRepository repo; private final CredentialCrypto crypto;
     private final JdbcTemplate jdbc;
     @Value("${gitlee.credential.expiry-warn-days:7}") private int warnDays;
+    /** 探活连续失败熔断阈值（单次失败不拦截，防误报） */
+    @Value("${gitlee.credential.probe-fail-threshold:3}") private int probeFailThreshold;
+    /** 熔断冷却分钟数：期满后自动放行（半开），探活成功清零计数 */
+    @Value("${gitlee.credential.probe-block-minutes:30}") private int probeBlockMinutes;
+    /** true 时未绑定 allowedFlows 的凭据一律拒绝引用（严格模式；默认 false 兼容旧共享凭据） */
+    @Value("${gitlee.credential.require-binding:false}") private boolean requireBinding;
     public CredentialService(CredentialRepository repo,CredentialCrypto crypto,JdbcTemplate jdbc){
         this.repo=repo; this.crypto=crypto; this.jdbc=jdbc;
     }
     public boolean keyConfigured(){return crypto.isKeyConfigured();}
+    public boolean keyDevMode(){return crypto.isDevKey();}
+    public int probeFailThreshold(){return Math.max(1,probeFailThreshold);}
     public int warnDays(){return warnDays;}
 
     public List<Map<String,Object>> listMasked(){
@@ -40,6 +51,11 @@ public class CredentialService {
         m.put("masked",CredentialCrypto.mask(plain));
         m.put("probeUrl",c.getProbeUrl()); m.put("probeKeyword",c.getProbeKeyword());
         m.put("lastProbeAt",fmt(c.getLastProbeAt())); m.put("lastProbeStatus",c.getLastProbeStatus());
+        m.put("probeFailCount",c.getProbeFailCount()==null?0:c.getProbeFailCount());
+        m.put("probeFailThreshold",probeFailThreshold());
+        m.put("probeBlocked",probeBlocked(c.getProbeFailCount(),c.getLastProbeAt(),probeFailThreshold(),probeBlockMinutes*60000L,System.currentTimeMillis()));
+        m.put("allowedFlows",c.getAllowedFlows());
+        m.put("keyCurrent",crypto.isCurrentKey(c.getSecretCipher()));
         m.put("expiryStatus",expiryStatus(c.getExpiresAt(),warnDays));
         m.put("daysLeft",daysLeft(c.getExpiresAt()));
         return m;
@@ -62,6 +78,11 @@ public class CredentialService {
     }
     @Transactional
     public Map<String,Object> save(String id,String name,String type,String domain,String secret,Date expiresAt,String enabled,String remark,String probeUrl,String probeKeyword){
+        return save(id,name,type,domain,secret,expiresAt,enabled,remark,probeUrl,probeKeyword,null);
+    }
+    /** allowedFlows=null 表示不修改已有绑定；空串表示清空绑定（回到未绑定/共享） */
+    @Transactional
+    public Map<String,Object> save(String id,String name,String type,String domain,String secret,Date expiresAt,String enabled,String remark,String probeUrl,String probeKeyword,String allowedFlows){
         if(StringUtils.isBlank(name)) throw new IllegalArgumentException("凭据名称不能为空");
         String t=StringUtils.defaultIfBlank(type,"cookie").trim().toLowerCase();
         if(!List.of("cookie","session","header").contains(t)) throw new IllegalArgumentException("type 只支持 cookie/session/header");
@@ -76,7 +97,9 @@ public class CredentialService {
                 .ifPresent(o->{throw new IllegalArgumentException("凭据名称已存在: "+name.trim());});
         }
         c.setName(name.trim()); c.setType(t); c.setDomain(StringUtils.trimToNull(domain));
+        if(allowedFlows!=null) c.setAllowedFlows(normalizeAllowedFlows(allowedFlows));
         if(StringUtils.isNotBlank(secret)) c.setSecretCipher(crypto.encrypt(secret.trim()));
+        else reencryptIfStale(c); // 编辑保存时顺带把旧密钥密文迁移到当前密钥
         c.setExpiresAt(expiresAt);
         c.setEnabled("0".equals(enabled)?"0":"1");
         c.setRemark(remark); c.setProbeUrl(StringUtils.trimToNull(probeUrl)); c.setProbeKeyword(StringUtils.trimToNull(probeKeyword));
@@ -88,19 +111,96 @@ public class CredentialService {
         Credential c=repo.findById(id).orElseThrow(()->new IllegalArgumentException("凭据不存在: "+id));
         c.setEnabled(en?"1":"0"); c.setUpdateDate(new Date()); return masked(repo.save(c));
     }
-    /** 按 id 或名称解析为请求头。禁用/过期直接抛错，避免拿失效登录态静默抓取。 */
-    public Map<String,String> resolveHeaders(String ref){
+    /** 按 id 或名称解析为请求头（无流程/目标上下文的旧调用：已绑定凭据会被拒绝，须走带上下文重载）。 */
+    public Map<String,String> resolveHeaders(String ref){ return resolveHeaders(ref,null,null); }
+    /**
+     * 按 id 或名称解析为请求头，并做绑定确认：凭据必须存在、启用、未过期、未熔断；
+     * allowedFlows 非空时 flowName 必须在名单内（* 除外）；domain 非空且 targetUrl 已知时
+     * 目标 host 必须是该域或其子域。任一不满足直接抛错，绝不把登录态发给未确认的流程/站点。
+     */
+    public Map<String,String> resolveHeaders(String ref,String flowName,String targetUrl){
         if(StringUtils.isBlank(ref)) return Map.of();
         String r=ref.trim();
         Credential c=repo.findById(r).orElseGet(()->repo.findByName(r)
             .orElseThrow(()->new IllegalArgumentException("凭据不存在（id/名称）: "+r)));
         if(!"1".equals(c.getEnabled())) throw new IllegalStateException("凭据已禁用: "+c.getName());
-        if("dead".equals(c.getLastProbeStatus()))
-            throw new IllegalStateException("凭据探活失败（登录态疑似失效）: "+c.getName()+"，请更新后重新探活再运行");
+        if(!bindingAllowed(c.getAllowedFlows(),flowName,requireBinding))
+            throw new IllegalStateException("凭据未绑定确认: 流程「"+StringUtils.defaultIfBlank(flowName,"(未知)")
+                +"」不在凭据「"+c.getName()+"」的允许引用名单内，请在凭据库确认绑定后再运行");
+        String host=DomainRateLimitService.hostOf(targetUrl);
+        if(host!=null&&!domainAllowed(c.getDomain(),host))
+            throw new IllegalStateException("凭据域名绑定不符: 凭据「"+c.getName()+"」适用于 "+c.getDomain()
+                +"，拒绝把登录态发往 "+host);
+        if(probeBlocked(c.getProbeFailCount(),c.getLastProbeAt(),probeFailThreshold(),probeBlockMinutes*60000L,System.currentTimeMillis()))
+            throw new IllegalStateException("凭据探活连续失败 "+c.getProbeFailCount()+" 次已熔断（登录态疑似失效）: "+c.getName()
+                +"，请更新后重新探活，或等待冷却 "+probeBlockMinutes+" 分钟后自动恢复");
         if("expired".equals(expiryStatus(c.getExpiresAt(),warnDays)))
             throw new IllegalStateException("凭据已过期: "+c.getName()+"（过期时间 "+fmt(c.getExpiresAt())+"），请更新登录态");
         String plain=crypto.decrypt(c.getSecretCipher());
+        if(reencryptIfStale(c,plain)){ try{ repo.save(c); }catch(Exception e){ log.debug("凭据密钥轮换迁移落库跳过: {}",e.getMessage()); } }
         return toHeaders(c.getType(),plain);
+    }
+    /** 绑定确认纯函数：名单空=未绑定（严格模式拒绝，否则兼容放行）；* =显式共享；否则 flowName 须在名单内（忽略大小写）。 */
+    public static boolean bindingAllowed(String allowedFlows,String flowName,boolean requireBinding){
+        List<String> list=parseAllowedFlows(allowedFlows);
+        if(list.isEmpty()) return !requireBinding;
+        if(list.contains("*")) return true;
+        if(StringUtils.isBlank(flowName)) return false;
+        for(String f:list) if(f.equalsIgnoreCase(flowName.trim())) return true;
+        return false;
+    }
+    public static List<String> parseAllowedFlows(String allowedFlows){
+        List<String> out=new ArrayList<>();
+        if(StringUtils.isBlank(allowedFlows)) return out;
+        for(String f:allowedFlows.split("[,，;；\n]")){ String t=f.trim(); if(!t.isEmpty()) out.add(t); }
+        return out;
+    }
+    static String normalizeAllowedFlows(String allowedFlows){
+        List<String> list=parseAllowedFlows(allowedFlows);
+        return list.isEmpty()?null:String.join(",",list);
+    }
+    /** 域名绑定纯函数：domain 空=不限；否则 host 须等于 domain 或为其子域（domain 可带 *. 前缀）。 */
+    public static boolean domainAllowed(String domain,String host){
+        if(StringUtils.isBlank(domain)) return true;
+        if(StringUtils.isBlank(host)) return false;
+        String d=domain.trim().toLowerCase();
+        if(d.startsWith("*.")) d=d.substring(2);
+        String h=host.trim().toLowerCase();
+        return h.equals(d)||h.endsWith("."+d);
+    }
+    /** 探活熔断纯函数：连续失败达阈值且仍在冷却期内才拦截；冷却期满自动放行（半开恢复）。 */
+    public static boolean probeBlocked(Integer failCount,Date lastProbeAt,int threshold,long cooldownMs,long now){
+        if(failCount==null||failCount<Math.max(1,threshold)) return false;
+        if(lastProbeAt==null||cooldownMs<=0) return true;
+        return now-lastProbeAt.getTime()<cooldownMs;
+    }
+    /** 连续失败计数纯函数：alive 清零，dead +1，unknown（网络等误报源）不计数也不清零。 */
+    public static int nextFailCount(Integer prev,String status){
+        int p=prev==null?0:prev;
+        if("alive".equals(status)) return 0;
+        if("dead".equals(status)) return p+1;
+        return p;
+    }
+    /** 旧密钥密文迁移到当前密钥（轮换）；返回是否已重加密。解密失败/无当前密钥时静默跳过。 */
+    boolean reencryptIfStale(Credential c){ 
+        try{ return reencryptIfStale(c,crypto.decrypt(c.getSecretCipher())); }catch(Exception e){ return false; }
+    }
+    boolean reencryptIfStale(Credential c,String plain){
+        if(plain==null||crypto.isCurrentKey(c.getSecretCipher())||!crypto.isKeyConfigured()&&!crypto.isDevKey()) return false;
+        try{ c.setSecretCipher(crypto.encrypt(plain)); return true; }catch(Exception e){ return false; }
+    }
+    /** 全量密钥轮换迁移：把所有可解凭据重加密为当前密钥。返回 {migrated,alreadyCurrent,failed:[名称]}。 */
+    @Transactional
+    public Map<String,Object> rotateAllKeys(){
+        int migrated=0,already=0; List<String> failed=new ArrayList<>();
+        for(Credential c:repo.findAllByOrderByCreateDateAsc()){
+            if(crypto.isCurrentKey(c.getSecretCipher())){ already++; continue; }
+            if(reencryptIfStale(c)){ repo.save(c); migrated++; }
+            else failed.add(c.getName());
+        }
+        Map<String,Object> out=new LinkedHashMap<>();
+        out.put("migrated",migrated); out.put("alreadyCurrent",already); out.put("failed",failed);
+        return out;
     }
     /** 纯函数：凭据内容 -> 请求头。cookie/session -> Cookie 头；header -> 逐行 Name: value 或 JSON 对象。 */
     public static Map<String,String> toHeaders(String type,String plain){
@@ -187,9 +287,14 @@ public class CredentialService {
                 detail=reason==null?"探活正常（HTTP "+r.statusCode()+"）":reason;
             }
         }catch(Exception e){ status="unknown"; detail="探活请求失败: "+e.getMessage(); }
-        c.setLastProbeAt(new Date()); c.setLastProbeStatus(status); repo.save(c);
-        if("dead".equals(status)) recordAuthAlert(c.getName(),"登录凭据探活失败: "+c.getName()+"（"+detail+"）","CRITICAL");
-        Map<String,Object> m=masked(c); m.put("probeDetail",detail); return m;
+        int failCount=nextFailCount(c.getProbeFailCount(),status);
+        c.setLastProbeAt(new Date()); c.setLastProbeStatus(status); c.setProbeFailCount(failCount); repo.save(c);
+        boolean circuitOpen="dead".equals(status)&&failCount>=probeFailThreshold();
+        if(circuitOpen) recordAuthAlert(c.getName(),"登录凭据探活连续失败 "+failCount+" 次已熔断: "+c.getName()+"（"+detail+"）","CRITICAL");
+        Map<String,Object> m=masked(c);
+        m.put("probeDetail",detail+("dead".equals(status)
+            ? "（连续失败 "+failCount+"/"+probeFailThreshold()+(circuitOpen?"，已熔断拦截，冷却 "+probeBlockMinutes+" 分钟后自动恢复":"，未达熔断阈值不拦截")+"）" : ""));
+        return m;
     }
     /**
      * 被动 auth 判定（第一层，纯函数）：401、跳转登录页、登录表单/请登录文案判为失效，返回原因；正常返回 null。

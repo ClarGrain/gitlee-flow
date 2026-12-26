@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 
 import org.apache.commons.io.IOUtils;
+import org.gitlee.flow.ExpressionHolder;
 import org.gitlee.flow.annotation.Comment;
 import org.gitlee.flow.annotation.Example;
 import org.gitlee.flow.executor.FunctionExecutor;
@@ -54,6 +55,10 @@ public class FileFunctionExecutor implements FunctionExecutor{
 	@Comment("写出文件")
 	@Example("${file.write('e:/result.html',resp.bytes,false)}")
 	public static void write(String path,byte[] bytes,boolean append) throws IOException{
+		if (ExpressionHolder.isDebugMode()) {
+			// 调试隔离：表达式 file.write 只模拟不落盘，避免调试覆盖正式文件
+			return;
+		}
 		try(FileOutputStream fos = new FileOutputStream(getFile(path,true),append)){
 			fos.write(bytes);
 			fos.flush();

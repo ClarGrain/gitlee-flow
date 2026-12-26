@@ -134,11 +134,13 @@ public class ExecutionRecordController {
 			return new JsonBean<>(0, "checkpoint 已续跑过（状态 " + checkpoint.getStatus() + "）");
 		}
 		String owner = java.util.UUID.randomUUID().toString();
-		if (!checkpointService.acquireLease(checkpoint.getId(), owner)) {
+		// CAS 抢占租约并拿到 fencing token，续跑全程（心跳续期/结束写 checkpoint）都带此 token
+		Long leaseToken = checkpointService.acquireLease(checkpoint.getId(), owner);
+		if (leaseToken == null) {
 			return new JsonBean<>(0, "checkpoint 正在被续跑（租约未过期），请勿双跑");
 		}
 		String mode = body == null || body.get("mode") == null ? null : String.valueOf(body.get("mode"));
-		return new JsonBean<>(gitlee.resumeCheckpoint(checkpoint, mode));
+		return new JsonBean<>(gitlee.resumeCheckpoint(checkpoint, mode, owner, leaseToken));
 	}
 
 	/** 运行中控制：暂停 */

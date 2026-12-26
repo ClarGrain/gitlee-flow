@@ -37,7 +37,7 @@ CREATE TABLE `sp_execution_record` (
   `flow_id` varchar(64) DEFAULT NULL,
   `flow_name` varchar(128) DEFAULT NULL,
   `trigger_type` varchar(16) DEFAULT NULL COMMENT 'SCHEDULED/MANUAL/REST/TEST/RESUME',
-  `status` varchar(16) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED/PARTIALLY_SUCCEEDED',
+  `status` varchar(32) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED/PARTIALLY_SUCCEEDED',
   `start_time` datetime DEFAULT NULL,
   `end_time` datetime DEFAULT NULL,
   `duration_ms` bigint DEFAULT NULL,
@@ -52,6 +52,9 @@ CREATE TABLE `sp_execution_record` (
   KEY `idx_exec_flow_time` (`flow_id`, `start_time`),
   KEY `idx_exec_status_time` (`status`, `start_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- 存量库补宽（旧 status varchar(16) 装不下 PARTIALLY_SUCCEEDED；新库已是 32，重复执行无害，
+-- SchemaInitializer 启动时也会自动补宽）
+ALTER TABLE `sp_execution_record` MODIFY COLUMN `status` varchar(32) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED/PARTIALLY_SUCCEEDED';
 
 -- 全局代理池（enabled='1' 参与轮换，与 gitlee.proxy.pool 配置合并）
 DROP TABLE IF EXISTS `sp_proxy`;
@@ -185,6 +188,7 @@ CREATE TABLE `sp_execution_checkpoint` (
   `failed_queue_json` longtext,
   `lease_owner` varchar(64) DEFAULT NULL,
   `lease_until` datetime DEFAULT NULL,
+  `lease_version` bigint DEFAULT 0 COMMENT '租约 fencing token',
   `error_message` text,
   `failure_category` varchar(32) DEFAULT NULL,
   `status_code` int DEFAULT NULL,

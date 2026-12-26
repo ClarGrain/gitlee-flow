@@ -20,6 +20,9 @@ public class Batch2SchemaInitializer implements ApplicationRunner {
         execQuiet("alter table sp_credential add column probe_keyword varchar(255)");
         execQuiet("alter table sp_credential add column last_probe_at datetime");
         execQuiet("alter table sp_credential add column last_probe_status varchar(16)");
+        // 探活连续失败计数（熔断）+ 凭据绑定确认（允许引用的流程名）
+        execQuiet("alter table sp_credential add column probe_fail_count int");
+        execQuiet("alter table sp_credential add column allowed_flows varchar(1024)");
         // 参数运行历史（原参数重跑）+ 试跑临时集（可转正式）
         exec("create table if not exists sp_run_history (id varchar(32) not null, flow_id varchar(64), flow_name varchar(128), params_json longtext, run_limit int, trial char(1) default '0', create_date datetime, primary key (id))");
         execQuiet("create index idx_run_history_flow on sp_run_history (flow_id, create_date)");

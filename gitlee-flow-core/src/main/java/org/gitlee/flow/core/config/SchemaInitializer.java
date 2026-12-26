@@ -29,7 +29,7 @@ public class SchemaInitializer implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		exec("create table if not exists sp_execution_record ("
 				+ "id varchar(32) not null, flow_id varchar(64), flow_name varchar(128), "
-				+ "trigger_type varchar(16), status varchar(16), start_time datetime, end_time datetime, "
+				+ "trigger_type varchar(16), status varchar(32), start_time datetime, end_time datetime, "
 				+ "duration_ms bigint, output_count int, error_message text, quality_json longtext, "
 				+ "create_date datetime, "
 				+ "primary key (id))");
@@ -63,6 +63,11 @@ public class SchemaInitializer implements ApplicationRunner {
 		execQuiet("create index idx_proxy_enabled on sp_proxy (enabled)");
 		// 存量库补列：quality_json 已存在时 alter 报错，容错忽略（MySQL/H2 均可）
 		execQuiet("alter table sp_execution_record add column quality_json longtext");
+		// 存量库补宽：status 旧 varchar(16) 装不下 PARTIALLY_SUCCEEDED(19)，finish 提交会抛错
+		// 并阻断其后的输出/checkpoint 落库。MySQL 用 modify column、H2 用 alter column，
+		// 两条都试（不支持的那条容错忽略），加宽幂等可重复执行。
+		execQuiet("alter table sp_execution_record modify column status varchar(32)");
+		execQuiet("alter table sp_execution_record alter column status varchar(32)");
 		// 告警中心：规则 + 记录
 		exec("create table if not exists sp_alert_rule ("
 				+ "id varchar(32) not null, name varchar(128), flow_id varchar(64), "
@@ -83,10 +88,12 @@ public class SchemaInitializer implements ApplicationRunner {
 				+ "flow_xml longtext, status varchar(16), failed_node_id varchar(64), failed_node_name varchar(128), "
 				+ "variables_json longtext, completed_nodes_json longtext, loop_progress_json longtext, "
 				+ "cursor_json longtext, success_count int, failure_count int, failed_queue_json longtext, "
-				+ "lease_owner varchar(64), lease_until datetime, "
+				+ "lease_owner varchar(64), lease_until datetime, lease_version bigint default 0, "
 				+ "error_message text, failure_category varchar(32), status_code int, snapshot_html longtext, "
 				+ "resumed_execution_id varchar(32), create_date datetime, update_date datetime, primary key (id))");
 		execQuiet("create index idx_checkpoint_execution on sp_execution_checkpoint (execution_id, status)");
+		// 存量库补列：租约 fencing token（已存在时 alter 报错容错忽略）
+		execQuiet("alter table sp_execution_checkpoint add column lease_version bigint default 0");
 		exec("create table if not exists sp_execution_output ("
 				+ "id varchar(32) not null, execution_id varchar(32), flow_id varchar(64), "
 				+ "node_id varchar(64), node_name varchar(128), row_index int, data_json longtext, "

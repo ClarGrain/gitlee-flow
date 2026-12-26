@@ -6,12 +6,42 @@
 	var lastResult = null;
 	var outputView = 'table'; // table | json
 	var showSnapshot = false;
+	var snapshotView = 'preview'; // preview=沙箱iframe渲染 | source=纯文本源码
 
 	function esc(v) {
 		return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
 			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
 		});
 	}
+	/* 失败快照 HTML 清理（纵深防御，后端 snapshotHtmlSanitized 已清理一层）：
+	   DOMParser 重构后删除脚本/框架/表单/样式等危险标签、全部 on* 事件属性、
+	   href/src/srcset/action 等资源与导航属性（javascript:/data:text/html 等一并消失）。
+	   清理结果只进 sandbox="" 的 iframe（无 allow-scripts/allow-same-origin），
+	   原始快照只以 textContent 纯文本展示，永不 innerHTML。 */
+	function sanitizeSnapshotHtml(html) {
+		if (!html) return '';
+		var doc = new DOMParser().parseFromString(String(html), 'text/html');
+		var dangerous = 'script,iframe,object,embed,form,base,meta,link,frame,frameset,'
+			+ 'applet,svg,math,template,style,title,noscript,audio,video,source,track,'
+			+ 'button,input,select,textarea,keygen,menuitem';
+		doc.querySelectorAll(dangerous).forEach(function (el) { el.remove(); });
+		doc.querySelectorAll('*').forEach(function (el) {
+			Array.prototype.slice.call(el.attributes || []).forEach(function (attr) {
+				var name = attr.name.toLowerCase();
+				var value = String(attr.value || '').trim().toLowerCase();
+				if (name.indexOf('on') === 0 || name === 'href' || name === 'src'
+					|| name === 'srcset' || name === 'action' || name === 'formaction'
+					|| name === 'style' || name === 'background' || name === 'poster'
+					|| name === 'data' || name === 'xlink:href' || name === 'srcdoc'
+					|| value.indexOf('javascript:') === 0 || value.indexOf('vbscript:') === 0
+					|| value.indexOf('data:text/html') === 0) {
+					el.removeAttribute(attr.name);
+				}
+			});
+		});
+		return doc.body ? doc.body.innerHTML : '';
+	}
+	window.gfSanitizeSnapshotHtml = sanitizeSnapshotHtml;
 	function pretty(v) {
 		try { return JSON.stringify(v == null ? {} : v, null, 2); } catch (e) { return String(v); }
 	}
@@ -44,8 +74,12 @@
 			+ '<button type="button" data-view="json">JSON</button></span></h4>'
 			+ '<div id="gf-debug-output"></div>'
 			+ '<div id="gf-debug-schema"></div></section>'
-			+ '<section class="gf-debug-col" id="gf-debug-snapshot-col" style="display:none"><h4>失败页面快照</h4>'
-			+ '<pre class="gf-debug-pre gf-debug-snapshot" id="gf-debug-snapshot"></pre></section>'
+			+ '<section class="gf-debug-col" id="gf-debug-snapshot-col" style="display:none"><h4>失败页面快照'
+			+ '<span class="gf-debug-toggle"><button type="button" data-snapshot-view="preview" class="gf-on">沙箱预览</button>'
+			+ '<button type="button" data-snapshot-view="source">源码</button></span></h4>'
+			+ '<iframe id="gf-debug-snapshot-frame" class="gf-debug-snapshot-frame" sandbox=""'
+			+ ' referrerpolicy="no-referrer" title="失败页面快照（沙箱预览）"></iframe>'
+			+ '<pre class="gf-debug-pre gf-debug-snapshot" id="gf-debug-snapshot" style="display:none"></pre></section>'
 			+ '<section class="gf-debug-col"><h4>日志 / 指标</h4>'
 			+ '<div class="gf-debug-metrics" id="gf-debug-metrics"></div>'
 			+ '<pre class="gf-debug-pre" id="gf-debug-logs"></pre></section>'
@@ -58,10 +92,19 @@
 			showSnapshot = !showSnapshot;
 			renderResult();
 		};
-		drawer.querySelectorAll('.gf-debug-toggle button').forEach(function (btn) {
+		drawer.querySelectorAll('[data-snapshot-view]').forEach(function (btn) {
+			btn.onclick = function () {
+				snapshotView = btn.getAttribute('data-snapshot-view');
+				drawer.querySelectorAll('[data-snapshot-view]').forEach(function (b) {
+					b.classList.toggle('gf-on', b === btn);
+				});
+				renderResult();
+			};
+		});
+		drawer.querySelectorAll('.gf-debug-toggle button[data-view]').forEach(function (btn) {
 			btn.onclick = function () {
 				outputView = btn.getAttribute('data-view');
-				drawer.querySelectorAll('.gf-debug-toggle button').forEach(function (b) {
+				drawer.querySelectorAll('.gf-debug-toggle button[data-view]').forEach(function (b) {
 					b.classList.toggle('gf-on', b === btn);
 				});
 				renderResult();
@@ -141,7 +184,8 @@
 		var r = lastResult;
 		if (!r) return;
 		var statusMap = { SUCCESS: ['成功', 'gf-ok'], FAILED: ['失败', 'gf-bad'],
-			CANCELLED: ['已取消', 'gf-warn'], BUSY: ['并发已满', 'gf-warn'] };
+			CANCELLED: ['已取消', 'gf-warn'], TIMEOUT: ['已超时真停', 'gf-warn'],
+			BUSY: ['并发已满', 'gf-warn'] };
 		var st = statusMap[r.status] || [r.status || '—', ''];
 		setStatus(st[0] + (r.durationMs != null ? ' · ' + r.durationMs + ' ms' : ''), st[1]);
 		// 失败错误卡置顶（部分结果仍在下方三栏展示）
@@ -195,11 +239,19 @@
 						+ '</td></tr>';
 				}).join('') + '</tbody></table>'
 			: '';
-		// 快照分屏
+		// 快照分屏：预览=清理后 HTML 进 sandbox iframe；源码=textContent 纯文本
 		var snapshotCol = document.getElementById('gf-debug-snapshot-col');
 		snapshotCol.style.display = showSnapshot ? '' : 'none';
-		document.getElementById('gf-debug-snapshot').textContent =
-			r.snapshotHtml || '（无失败快照：节点未产生 resp 或未失败）';
+		var snapshotPre = document.getElementById('gf-debug-snapshot');
+		var snapshotFrame = document.getElementById('gf-debug-snapshot-frame');
+		snapshotPre.textContent = r.snapshotHtml || '（无失败快照：节点未产生 resp 或未失败）';
+		var previewHtml = r.snapshotHtmlSanitized != null
+			? sanitizeSnapshotHtml(r.snapshotHtmlSanitized)
+			: sanitizeSnapshotHtml(r.snapshotHtml || '');
+		// srcdoc 属性赋值（非 innerHTML 拼接）；sandbox="" 禁脚本/同源/表单/弹窗/顶层导航
+		snapshotFrame.srcdoc = previewHtml || '<p>（无失败快照）</p>';
+		snapshotFrame.style.display = snapshotView === 'preview' ? '' : 'none';
+		snapshotPre.style.display = snapshotView === 'source' ? '' : 'none';
 		// 日志 / 指标
 		document.getElementById('gf-debug-metrics').innerHTML =
 			'<span>耗时 <b>' + esc(r.durationMs == null ? '—' : r.durationMs + ' ms') + '</b></span>'

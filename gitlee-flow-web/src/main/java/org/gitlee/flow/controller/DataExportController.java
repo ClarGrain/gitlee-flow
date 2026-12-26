@@ -24,6 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 数据出口 + API Key 管理 + 异步导出任务。
  * 按流程查输出：GET /gitlee/flows/{flowId}/outputs?cursor=&limit=<=500&since=水位毫秒
+ *   增量协议：带 since 首拉（服务端以开始时刻冻结快照上界 snapshotUntil，
+ *   只返回 [since, snapshotUntil) 窗口）-> 沿 nextCursor 拉完（上界冻结在游标内，
+ *   并发写入不进本次、也不被水位越过）-> 用末页 nextWatermark 作下次 since；
+ *   中间页 nextWatermark 不推进。
  *               GET /gitlee/flows/{flowId}/outputs.csv | .jsonl
  * API Key（只读，管理需登录）：POST /gitlee/api-keys {name,rateLimitPerMin} 明文只返回一次；
  *   GET /gitlee/api-keys；POST /gitlee/api-keys/{id}/disable|enable|rotate

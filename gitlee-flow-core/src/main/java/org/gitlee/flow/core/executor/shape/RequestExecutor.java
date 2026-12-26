@@ -99,7 +99,9 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 					Thread.sleep(sleepTime);
 				}
 			} catch (InterruptedException e) {
-				
+				// 取消/超时中断延迟后不得继续发请求
+				Thread.currentThread().interrupt();
+				throw new java.util.concurrent.CancellationException("请求节点延迟被取消/超时中断");
 			}
 		}
 		HttpRequest request = HttpRequest.create();
@@ -154,7 +156,9 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 			streams = setRequestFormParameter(request,formParameters,context,variables);
 		}else{
 			//设置请求参数
-			setRequestParameter(request,root.getListJsonValue(PARAMETER_NAME,PARAMETER_VALUE), context, variables);
+			if (root != null) {
+				setRequestParameter(request,root.getListJsonValue(PARAMETER_NAME,PARAMETER_VALUE), context, variables);
+			}
 			setRequestParameter(request,node.getListJsonValue(PARAMETER_NAME,PARAMETER_VALUE),context,variables);
 		}
 		//设置代理：节点proxy > 节点代理池 > 全局代理池(root) > 全局代理池(DB/配置)，支持轮换
@@ -162,7 +166,7 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 		//登录态凭据（credential 属性引用凭据库）+ robots 提示 + 按域名限速等待
 		String credentialRef = support.applyCredential(request, node, context, variables);
 		try (AutoCloseable permit = support.acquirePermit(url, node, context)) {
-			HttpResponse response = request.execute();
+			HttpResponse response = request.execute(context);
 			support.afterResponse(url, response.getStatusCode(), response.getHeaders(), credentialRef,
 					node, context, response.getHtml(), url);
 			String charset = node.getStringJsonValue(RESPONSE_CHARSET);
@@ -172,6 +176,8 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 			}
 			//结果存入变量
 			variables.put("resp", response);
+		} catch (java.util.concurrent.CancellationException e) {
+			throw e;
 		} catch (IllegalStateException e) {
 			throw e;
 		} catch (Exception e) {

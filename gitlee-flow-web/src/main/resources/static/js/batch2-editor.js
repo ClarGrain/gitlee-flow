@@ -45,7 +45,31 @@
    '</div>';
   document.body.appendChild(panel);
   function $(id){return document.getElementById(id);}
-  $('gf-b2-close').onclick=function(){panel.classList.remove('open');};
+  /* 生命周期：无轮询，但有防抖自动测试 + 在途 fetch + MutationObserver。
+     关闭面板/切换请求/页面卸载时必须停掉，避免关了还发请求、旧结果回填。 */
+  var debounceTimer=null, toolbarTimer=null, testSeq=0;
+  var testController=null, robotsController=null, credController=null, observer=null;
+  function abortQuietly(c){if(c){try{c.abort();}catch(e){}}}
+  function stopRequests(){
+    clearTimeout(debounceTimer); debounceTimer=null;
+    testSeq++; /* 让已发出的旧结果失效 */
+    abortQuietly(testController); testController=null;
+    abortQuietly(robotsController); robotsController=null;
+  }
+  function closePanel(){
+    stopRequests();
+    var frame=$('gf-b2-frame');
+    if(frame)frame.removeAttribute('srcdoc'); /* 停掉高亮 iframe 的子资源加载 */
+    panel.classList.remove('open');
+  }
+  $('gf-b2-close').onclick=closePanel;
+  window.addEventListener('pagehide',stopRequests);
+  window.addEventListener('beforeunload',function(){
+    stopRequests();
+    clearTimeout(toolbarTimer); toolbarTimer=null;
+    abortQuietly(credController); credController=null;
+    if(observer){observer.disconnect(); observer=null;}
+  });
 
   function addToolbarBtn(){
     var ul=document.querySelector('.toolbar-container ul');
@@ -55,29 +79,43 @@
     li.onclick=function(){panel.classList.add('open');};
     ul.appendChild(li);
   }
-  addToolbarBtn(); setTimeout(addToolbarBtn,800);
+  addToolbarBtn(); toolbarTimer=setTimeout(addToolbarBtn,800);
 
   $('gf-b2-robots-btn').onclick=function(){
     var url=$('gf-b2-url').value.trim();
     if(!url){$('gf-b2-robots').innerHTML='<span class="gf-b2-warn">先填 URL 再检查 robots</span>';return;}
     $('gf-b2-robots').textContent='检查中…';
-    fetch('gitlee/robots/check?url='+encodeURIComponent(url)).then(function(r){return r.json();}).then(function(resp){
+    abortQuietly(robotsController);
+    robotsController=('AbortController' in window)?new AbortController():null;
+    fetch('gitlee/robots/check?url='+encodeURIComponent(url),
+      robotsController?{signal:robotsController.signal}:undefined).then(function(r){return r.json();}).then(function(resp){
       var d=resp.data||{};
       $('gf-b2-robots').innerHTML=(d.allowed?'✓ ':'⚠ ')+esc(d.hint||resp.message||'')+
         (d.crawlDelaySeconds?'（Crawl-delay: '+d.crawlDelaySeconds+'s）':'');
       $('gf-b2-robots').className='gf-b2-hint'+(d.allowed?'':' gf-b2-warn');
-    }).catch(function(e){$('gf-b2-robots').textContent='robots 检查失败: '+e.message;});
+    }).catch(function(e){
+      if(e&&e.name==='AbortError')return; /* 主动取消（关闭/卸载/切换）不报错 */
+      $('gf-b2-robots').textContent='robots 检查失败: '+e.message;
+    });
   };
 
-  var testSeq=0;
+  /* 前端兜底截断（服务端已截断并标注；此处防旧响应/异常大字段撑爆 DOM） */
+  function capText(v,max){
+    v=String(v==null?'':v);
+    return v.length>max?{text:v.slice(0,max)+'…[已截断]',truncated:true}:{text:v,truncated:false};
+  }
   function runTest(){
     var seq=++testSeq;
+    abortQuietly(testController); /* 切换到新一次测试时取消上一次在途请求 */
     var body={url:$('gf-b2-url').value.trim(),html:$('gf-b2-html').value,
       selector:$('gf-b2-selector').value.trim(),type:$('gf-b2-type').value,
       limit:parseInt($('gf-b2-limit').value,10)||3};
     if(!body.selector){alert('请填写选择器');return;}
     var box=$('gf-b2-result'); box.innerHTML='测试中…';
-    fetch('gitlee/selector/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    testController=('AbortController' in window)?new AbortController():null;
+    var fetchOpts={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+    if(testController)fetchOpts.signal=testController.signal;
+    fetch('gitlee/selector/test',fetchOpts)
     .then(function(r){return r.json();}).then(function(resp){
       if(seq!==testSeq)return; /* 防抖后只认最新一次结果 */
       if(resp.code!==1){box.innerHTML='<span class="gf-b2-warn">失败：'+esc(resp.message)+'</span>';return;}
@@ -88,33 +126,50 @@
         '<span class="gf-b2-badge'+badge+'">稳定性 '+esc(st.grade)+' · '+st.score+' 分</span>'+
         '<span class="gf-b2-source">来源：'+esc(sourceLabel)+'</span></div>'+
         (d.source==='url'&&d.finalUrl?'<div class="gf-b2-hint">'+esc(d.finalUrl)+'</div>':'');
+      if(d.sourceTruncated)html+='<div class="gf-b2-hint gf-b2-warn">来源 HTML 过大，已截断后测试（原 '+(d.sourceChars||'?')+' 字符），匹配结果可能不完整。</div>';
       if(st.hints&&st.hints.length)html+='<div class="gf-b2-hint">'+st.hints.map(esc).join('；')+'</div>';
       if(d.candidates&&d.candidates.length){
-        html+='<label>候选选择器（点击填入）</label>'+d.candidates.map(function(c){
-          return '<div class="gf-b2-cand" data-sel="'+esc(c.selector)+'" data-type="'+esc(c.type)+'"><code>'+esc(c.selector)+'</code><span>匹配 '+c.count+' · '+c.score+'分</span></div>';
+        html+='<label>候选选择器（点击填入）</label>'+d.candidates.slice(0,20).map(function(c){
+          return '<div class="gf-b2-cand" data-sel="'+esc(capText(c.selector,300).text)+'" data-type="'+esc(c.type)+'"><code>'+esc(capText(c.selector,300).text)+'</code><span>匹配 '+c.count+' · '+c.score+'分</span></div>';
         }).join('');
       }
-      html+='<label>高亮片段预览</label><iframe id="gf-b2-frame" sandbox=""></iframe>';
+      /* 高亮片段：服务端已白名单清理；前端再兜底截断总量，且只进 sandbox="" iframe
+         （禁脚本/同源/表单/顶层跳转）+ CSP default-src 'none'，绝不直接插入主 DOM。 */
+      var highlight=capText(d.highlightHtml||'',60000);
+      var highlightTruncated=!!d.highlightTruncated||highlight.truncated;
+      html+='<label>高亮片段预览'+(highlightTruncated?'（已截断'+(d.highlightShown!=null?'，显示前 '+d.highlightShown+' 条':'')+'）':'')+
+        '</label><iframe id="gf-b2-frame" sandbox="" referrerpolicy="no-referrer" title="选择器高亮预览"></iframe>';
       var preview=(d.items||[]).slice(0,3);
       html+='<label>提取文本预览（前 '+preview.length+' 条'+(d.count>preview.length?'，共 '+d.count+' 条匹配':'')+'）</label>'+preview.map(function(it){
-        return '<div class="gf-b2-item"><b>#'+it.index+' &lt;'+esc(it.tag)+'&gt;</b> '+esc(it.text)+
-          (it.html?'<pre>'+esc(it.html)+'</pre>':'')+'</div>';
+        var text=capText(it.text,500), raw=capText(it.html,2000);
+        var marks=[];
+        if(it.textTruncated||text.truncated)marks.push('文本已截断');
+        if(it.htmlTruncated||raw.truncated)marks.push('HTML 已截断');
+        if(it.attrsTruncated)marks.push('属性已截断');
+        return '<div class="gf-b2-item"><b>#'+it.index+' &lt;'+esc(it.tag)+'&gt;</b> '+esc(text.text)+
+          (marks.length?' <span class="gf-b2-warn">（'+marks.join('、')+'）</span>':'')+
+          (raw.text?'<pre>'+esc(raw.text)+'</pre>':'')+'</div>';
       }).join('');
       if(!d.count)html+='<div class="gf-b2-hint">无匹配：检查选择器，或页面需要登录态/JS 渲染（可改用渲染节点抓取后再粘贴 HTML 测试）。</div>';
       box.innerHTML=html;
       var frame=$('gf-b2-frame');
-      if(frame)frame.srcdoc='<style>.gf-hl{outline:2px solid #f59e0b;background:#fffbeb;margin:8px;padding:8px;border-radius:6px}body{font-family:sans-serif;font-size:13px}</style>'+(d.highlightHtml||'');
+      if(frame)frame.srcdoc='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src http: https:">'+
+        '<style>.gf-hl{outline:2px solid #f59e0b;background:#fffbeb;margin:8px;padding:8px;border-radius:6px}body{font-family:sans-serif;font-size:13px}</style>'+highlight.text;
       box.querySelectorAll('.gf-b2-cand').forEach(function(el){
         el.onclick=function(){$('gf-b2-selector').value=el.getAttribute('data-sel');$('gf-b2-type').value=el.getAttribute('data-type');};
       });
-    }).catch(function(e){if(seq===testSeq)box.innerHTML='<span class="gf-b2-warn">请求失败：'+esc(e.message)+'</span>';});
+    }).catch(function(e){
+      if(e&&e.name==='AbortError')return; /* 关闭/卸载/切换触发的取消不报错、不回填 */
+      if(seq===testSeq)box.innerHTML='<span class="gf-b2-warn">请求失败：'+esc(e.message)+'</span>';
+    });
   }
   $('gf-b2-test').onclick=runTest;
-  /* 防抖 300ms：选择器/URL/HTML/类型变化后自动测试（选择器与来源齐备时） */
-  var debounceTimer=null;
+  /* 防抖 300ms：选择器/URL/HTML/类型变化后自动测试（选择器与来源齐备、且面板打开时） */
   function scheduleTest(){
     clearTimeout(debounceTimer);
+    if(!panel.classList.contains('open'))return;
     debounceTimer=setTimeout(function(){
+      if(!panel.classList.contains('open'))return;
       var sel=$('gf-b2-selector').value.trim();
       var hasSource=$('gf-b2-html').value.trim()||/^https?:\/\/.+\..+/.test($('gf-b2-url').value.trim());
       if(sel&&hasSource)runTest();
@@ -127,13 +182,17 @@
 
   /* 凭据下拉：给节点属性 credential 输入框挂 datalist（凭据名称） */
   var dl=document.createElement('datalist'); dl.id='gf-credential-list'; document.body.appendChild(dl);
-  fetch('gitlee/credentials').then(function(r){return r.json();}).then(function(resp){
+  credController=('AbortController' in window)?new AbortController():null;
+  fetch('gitlee/credentials',credController?{signal:credController.signal}:undefined)
+  .then(function(r){return r.json();}).then(function(resp){
     var items=(resp.data&&resp.data.items)||[];
     dl.innerHTML=items.map(function(c){return '<option value="'+esc(c.name)+'">'+esc(c.domain||'')+' '+esc(c.expiryStatus)+'</option>';}).join('');
   }).catch(function(){});
-  new MutationObserver(function(){
+  /* Observer 服务整个编辑器（节点属性面板），不随选择器面板关闭而停；页面卸载时 disconnect。 */
+  observer=new MutationObserver(function(){
     document.querySelectorAll('input[name="credential"]:not([list])').forEach(function(inp){inp.setAttribute('list','gf-credential-list');});
-  }).observe(document.body,{childList:true,subtree:true});
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

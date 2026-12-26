@@ -100,8 +100,18 @@ public class WebhookExecutor implements ShapeExecutor, Grammerable {
 			body = bodyValue == null ? "" : bodyValue.toString();
 		}
 
+		if (context.isDebugMode()) {
+			// 调试隔离：只展示将要发送的请求，绝不真实发送（外部副作用不可回滚）
+			String simulated = "[debug simulated: webhook not sent] " + method + " " + url;
+			variables.put(RESULT_VARIABLE, simulated);
+			variables.put("webhookResult", simulated);
+			variables.put(STATUS_VARIABLE, 0);
+			variables.put("webhookStatus", 0);
+			context.info("调试隔离：Webhook 未真实发送（模拟）{} {}", method, url);
+			return;
+		}
 		context.debug("Webhook {} {}，超时{}秒", method, url, timeoutSeconds);
-		HttpResponse<String> response = send(url, method, body, headers, timeoutSeconds);
+		HttpResponse<String> response = send(url, method, body, headers, timeoutSeconds, context);
 		int status = response.statusCode();
 		String responseBody = response.body() == null ? "" : response.body();
 		variables.put(RESULT_VARIABLE, responseBody);
@@ -137,6 +147,15 @@ public class WebhookExecutor implements ShapeExecutor, Grammerable {
 
 	static HttpResponse<String> send(String url, String method, String body,
 			Map<String, String> headers, int timeoutSeconds) {
+		return send(url, method, body, headers, timeoutSeconds, null);
+	}
+
+	/**
+	 * 可取消发送：sendAsync + context 取消钩子 future.cancel(true) 断开连接；
+	 * 等待线程被 interrupt 时同样 cancel future，不留后台请求继续跑。
+	 */
+	static HttpResponse<String> send(String url, String method, String body,
+			Map<String, String> headers, int timeoutSeconds, GitleeContext context) {
 		HttpClient client = HttpClient.newBuilder()
 				.connectTimeout(Duration.ofSeconds(timeoutSeconds))
 				.followRedirects(HttpClient.Redirect.NORMAL)
@@ -152,16 +171,31 @@ public class WebhookExecutor implements ShapeExecutor, Grammerable {
 					? HttpRequest.BodyPublishers.noBody()
 					: HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8));
 		}
+		java.util.concurrent.CompletableFuture<HttpResponse<String>> future =
+				client.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		AutoCloseable hook = context == null ? null
+				: context.registerCancellationHook(() -> future.cancel(true));
 		try {
-			return client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-		} catch (IOException e) {
-			throw new IllegalStateException("Webhook 请求失败，url=" + url + "，原因=" + e, e);
+			return future.get();
+		} catch (java.util.concurrent.CancellationException e) {
+			throw e;
+		} catch (java.util.concurrent.ExecutionException e) {
+			Throwable cause = e.getCause() == null ? e : e.getCause();
+			if (context != null && !context.isRunning()) {
+				throw new java.util.concurrent.CancellationException("Webhook 请求已取消/超时停止，url=" + url);
+			}
+			throw new IllegalStateException("Webhook 请求失败，url=" + url + "，原因=" + cause, cause);
 		} catch (InterruptedException e) {
+			future.cancel(true);
 			Thread.currentThread().interrupt();
-			throw new IllegalStateException("Webhook 请求被中断，url=" + url, e);
+			throw new java.util.concurrent.CancellationException("Webhook 请求被中断，url=" + url);
 		} catch (IllegalArgumentException e) {
 			// URI.create / 受限请求头等
 			throw new IllegalArgumentException("Webhook 请求参数不合法，url=" + url + "，原因=" + e.getMessage(), e);
+		} finally {
+			if (hook != null) {
+				try { hook.close(); } catch (Exception ignored) { }
+			}
 		}
 	}
 

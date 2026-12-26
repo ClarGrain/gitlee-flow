@@ -9,7 +9,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.gitlee.flow.context.GitleeContext;
 import org.gitlee.flow.io.GitleeResponse;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.safety.Cleaner;
+import org.jsoup.safety.Safelist;
 
 import com.alibaba.fastjson2.JSON;
 
@@ -194,11 +200,11 @@ public final class VariableCodec {
 	 */
 	@SuppressWarnings("unchecked")
 	public static Map<String, Object> prepareInputVariables(Map<String, Object> input) {
-		Map<String, Object> variables = new LinkedHashMap<>();
 		if (input == null) {
-			return variables;
+			return new LinkedHashMap<>();
 		}
-		variables.putAll(input);
+		// 深拷贝：调试节点对嵌套 Map/List 的原地修改不得回写调用方/共享输入
+		Map<String, Object> variables = GitleeContext.deepCopyVariables(input);
 		Object resp = variables.get("resp");
 		if (resp instanceof Map<?, ?> map && map.containsKey("html")) {
 			Object html = map.get("html");
@@ -254,6 +260,45 @@ public final class VariableCodec {
 		String text = String.valueOf(value);
 		if (text.length() <= 4) return "****";
 		return text.substring(0, 2) + "****" + text.substring(text.length() - 2);
+	}
+
+	/**
+	 * 失败快照 HTML 展示清理（XSS 防线之一，另一层是前端 sandbox iframe）：
+	 * jsoup Safelist 白名单重构文档，脚本/事件属性/javascript: 等危险 URL、
+	 * iframe/object/form/meta/base 等标签一律不保留；href/src/srcset/action 等
+	 * 资源引用全部剥离，预览不向外部发请求、不跳走。原始 snapshotHtml 仍保留
+	 * 供源码纯文本查看与 checkpoint resp 重建，展示预览只用本方法结果。
+	 */
+	public static String sanitizeSnapshotHtml(String html) {
+		if (html == null || html.isEmpty()) {
+			return "";
+		}
+		Safelist safelist = Safelist.relaxed()
+				.removeTags("a", "img")
+				.addTags("section", "article", "header", "footer", "main", "nav", "aside",
+						"figure", "figcaption", "details", "summary", "mark", "time", "hr",
+						"address", "hgroup", "s", "span", "div", "table", "thead", "tbody",
+						"tfoot", "tr", "td", "th", "caption", "colgroup", "col");
+		Document dirty = Jsoup.parseBodyFragment(truncate(html, SNAPSHOT_HTML_MAX));
+		Document clean = new Cleaner(safelist).clean(dirty);
+		// 纵深：白名单后仍剥离一切资源/导航/样式/事件属性
+		for (Element element : clean.body().getAllElements()) {
+			List<String> remove = new ArrayList<>();
+			element.attributes().forEach(attr -> {
+				String key = attr.getKey().toLowerCase(java.util.Locale.ROOT);
+				String value = attr.getValue() == null ? "" : attr.getValue().trim().toLowerCase(java.util.Locale.ROOT);
+				if (key.startsWith("on") || key.equals("href") || key.equals("src")
+						|| key.equals("srcset") || key.equals("action") || key.equals("formaction")
+						|| key.equals("style") || key.equals("background") || key.equals("poster")
+						|| key.equals("data") || key.equals("xlink:href") || key.equals("srcdoc")
+						|| value.startsWith("javascript:") || value.startsWith("vbscript:")
+						|| value.startsWith("data:text/html")) {
+					remove.add(attr.getKey());
+				}
+			});
+			remove.forEach(element::removeAttr);
+		}
+		return clean.body().html();
 	}
 
 	public static String truncate(String value, int max) {

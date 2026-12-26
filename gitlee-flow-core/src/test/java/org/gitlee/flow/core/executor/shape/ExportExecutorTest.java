@@ -12,6 +12,7 @@ public class ExportExecutorTest {
 
 	public static void main(String[] args) {
 		escapeCsv();
+		formulaInjection();
 		mapRowsToCsv();
 		scalarRowsToCsv();
 		emptyRowsToCsv();
@@ -26,6 +27,31 @@ public class ExportExecutorTest {
 		assertEquals("\"a\"\"b\"", ExportExecutor.escapeCsv("a\"b"), "quote doubled");
 		assertEquals("\"a\nb\"", ExportExecutor.escapeCsv("a\nb"), "newline");
 		assertEquals("\"a\r\nb\"", ExportExecutor.escapeCsv("a\r\nb"), "crlf");
+	}
+
+	/** 公式注入：= + - @ \t \r 开头（及前导空格后紧跟）加单引号前缀，且保持 RFC 4180。 */
+	static void formulaInjection() {
+		assertEquals("'=2+5", ExportExecutor.escapeCsv("=2+5"), "equals formula");
+		assertEquals("'+2+5", ExportExecutor.escapeCsv("+2+5"), "plus formula");
+		assertEquals("'-2+5", ExportExecutor.escapeCsv("-2+5"), "minus formula");
+		assertEquals("'@SUM(A1:A9)", ExportExecutor.escapeCsv("@SUM(A1:A9)"), "at formula");
+		assertEquals("'\t=2+5", ExportExecutor.escapeCsv("\t=2+5"), "tab formula");
+		assertEquals("\"'\r=2+5\"", ExportExecutor.escapeCsv("\r=2+5"), "cr formula quoted");
+		assertEquals("' =2+5", ExportExecutor.escapeCsv(" =2+5"), "leading space formula");
+		// 前缀后再做 RFC 4180：含逗号/引号仍正确包裹与双写
+		assertEquals("\"'=a,b\"", ExportExecutor.escapeCsv("=a,b"), "formula with comma");
+		assertEquals("\"'=say \"\"hi\"\"\"", ExportExecutor.escapeCsv("=say \"hi\""), "formula with quote");
+		// 非首字符的触发符不误伤
+		assertEquals("a=b", ExportExecutor.escapeCsv("a=b"), "equals not first");
+		assertEquals("x@y", ExportExecutor.escapeCsv("x@y"), "at not first");
+		assertEquals("1-2", ExportExecutor.escapeCsv("1-2"), "minus not first");
+		assertEquals("", ExportExecutor.escapeCsv(""), "empty");
+		// 表头与数据行都走同一转义入口
+		Map<String, Object> row = new LinkedHashMap<>();
+		row.put("=cmd", "=2+5");
+		row.put("name", "@evil");
+		assertEquals("'=cmd,name\r\n'=2+5,'@evil\r\n", ExportExecutor.toCsv(List.of(row)),
+				"header and cell formula escaped");
 	}
 
 	static void mapRowsToCsv() {

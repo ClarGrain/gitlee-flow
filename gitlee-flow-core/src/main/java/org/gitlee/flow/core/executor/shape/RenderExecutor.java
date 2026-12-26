@@ -30,7 +30,7 @@ public class RenderExecutor implements ShapeExecutor, Grammerable {
         return s;
     }
     public void execute(GitleeNode node,GitleeContext context,Map<String,Object> variables){
-        RenderOptions o=new RenderOptions();
+        RenderOptions o=new RenderOptions(); o.context=context;
         Object url=engine.execute(node.getStringJsonValue("render-url"),variables);
         o.url=url==null?null:url.toString();
         if(StringUtils.isBlank(o.url)) throw new IllegalArgumentException("浏览器渲染节点未配置 render-url");
@@ -55,6 +55,8 @@ public class RenderExecutor implements ShapeExecutor, Grammerable {
             context.debug("渲染 {} 完成，驱动={}，状态={}，html长度={}",o.url,r.driver,r.statusCode,r.html.length());
             if("http".equals(r.driver))
                 context.info("提示：当前为 http 静态抓取（未执行 JS）；JS 动态页请安装 Playwright 并设 render-driver=playwright");
+        }catch(java.util.concurrent.CancellationException e){
+            throw e;
         }catch(Exception e){
             throw new RuntimeException("渲染失败 "+o.url+": "+e.getMessage(),e);
         }

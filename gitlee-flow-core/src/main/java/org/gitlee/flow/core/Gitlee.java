@@ -70,12 +70,27 @@ public class Gitlee {
 	@Autowired(required = false)
 	private ExecutionOutputService executionOutputService;
 
+	/** 去重标记 flush：输出成功落库后统一落库 context 内暂存标记（见 finishRecord） */
+	@Autowired(required = false)
+	private org.gitlee.flow.core.service.DedupService dedupService;
+
 	@Autowired(required = false)
 	private org.gitlee.flow.core.service.WebhookEventService webhookEventService;
 
 	/** 调试并发上限（单节点调试隔离执行，超限拒绝） */
 	@Value("${gitlee.debug.max-concurrent:4}")
 	private int debugMaxConcurrent;
+
+	/** 单节点调试超时（ms）：到时 requestStop 真停（断 HTTP/SQL/浏览器+interrupt），默认 120s */
+	@Value("${gitlee.debug.timeout-ms:120000}")
+	private long debugTimeoutMs;
+
+	private static final java.util.concurrent.ScheduledExecutorService DEBUG_WATCHDOG =
+			java.util.concurrent.Executors.newSingleThreadScheduledExecutor(runnable -> {
+				Thread thread = new Thread(runnable, "gitlee-debug-watchdog");
+				thread.setDaemon(true);
+				return thread;
+			});
 
 	/** 失败率停批默认阈值（0~1，流程根属性 failure-rate-threshold 可覆盖，<=0 关闭） */
 	@Value("${gitlee.execution.failure-rate-threshold:0.5}")
@@ -107,15 +122,15 @@ public class Gitlee {
 	public boolean cancelExecution(String executionId) {
 		GitleeContext context = runningContexts.get(executionId);
 		if (context == null) return false;
-		context.setPaused(false);
-		context.setRunning(false);
+		// 真停：取消钩子断 HTTP/SQL/浏览器 + 线程池 shutdownNow interrupt，不是只打标记
+		context.requestStop("cancelled");
 		return true;
 	}
 
 	public boolean cancelDebug(String debugId) {
 		GitleeContext context = debugContexts.get(debugId);
 		if (context == null) return false;
-		context.setRunning(false);
+		context.requestStop("cancelled");
 		Thread thread = debugThreads.get(debugId);
 		if (thread != null) thread.interrupt();
 		return true;
@@ -221,14 +236,21 @@ public class Gitlee {
 		return String.valueOf(root);
 	}
 
+	/**
+	 * 执行收尾落库，顺序与隔离原则：
+	 * 1) 输出落库（幂等写入）先行；2) 输出成功后才 flush context 内暂存的去重
+	 * 标记——标记与输出同生共死，进程被 kill 时两者都未落库、重启重跑不丢数据；
+	 * 输出落库失败则不 flush 标记，下次重跑只重复不丢失；
+	 * 3) 执行记录 finish；4) 失败时 checkpoint；5) webhook；6) 告警评估。
+	 * 每一步独立 try/catch 隔离：任一步失败（如记录 finish 事务提交异常）不得
+	 * 阻断其后的输出/去重/checkpoint 落库。无执行记录（recordId 为空）时输出
+	 * 无法按 execution 落库、由调用方从内存取得，去重标记照常 flush 以保持
+	 * 跨执行去重；checkpoint 需 executionId，无记录时不保存。
+	 */
 	private void finishRecord(String recordId, GitleeContext context, Exception thrown,
 			String flowId, String flowName, String flowXml) {
-		if (executionRecordService == null || recordId == null) {
-			evaluateAlerts(flowId, flowName);
-			return;
-		}
 		List<String> errors = context.getErrors();
-		boolean stopped = !context.isRunning();
+		boolean stopped = !context.isRunning() || context.isBatchStopped();
 		boolean success = thrown == null && errors.isEmpty() && !stopped;
 		String errorMessage = null;
 		if (!success) {
@@ -262,20 +284,61 @@ public class Gitlee {
 		String status = success ? ExecutionRecord.STATUS_SUCCESS
 				: (!context.getOutputs().isEmpty() && thrown == null
 						? ExecutionRecord.STATUS_PARTIALLY_SUCCEEDED : ExecutionRecord.STATUS_FAILED);
-		executionRecordService.finish(recordId, status, context.getOutputs().size(), errorMessage,
-				context.getOutputs(), category, snapshotHtml,
-				com.alibaba.fastjson2.JSON.toJSONString(context.getNodeTimings()));
-		// 数据出口落库（幂等写入）先于 checkpoint 推进，续跑不重复写已落数据
-		if (executionOutputService != null) {
-			executionOutputService.saveOutputs(recordId, flowId, context.getOutputs());
+		// 1) 数据出口落库（幂等写入）先于去重标记 flush 与 checkpoint 推进
+		boolean outputsPersisted = true;
+		if (executionOutputService != null && recordId != null) {
+			try {
+				outputsPersisted = executionOutputService.saveOutputs(recordId, flowId,
+						context.getOutputs());
+			} catch (Exception e) {
+				outputsPersisted = false;
+				context.error("执行输出落库失败，去重标记不 flush（下次重跑补采）: {}", describe(e));
+			}
 		}
-		// 失败/被停止且有流程 XML：保存 checkpoint 供续跑
-		if (!success && checkpointService != null && flowXml != null) {
-			checkpointService.save(recordId, flowId, flowName, flowXml, context, errorMessage);
+		// 2) 输出成功落库后统一 flush 去重标记；失败则保留未标记状态供重跑补采
+		if (!context.getPendingDedupMarks().isEmpty()) {
+			if (!outputsPersisted) {
+				context.error("输出未成功落库，{} 条去重标记不落库，下次重跑将重新采集",
+						context.getPendingDedupMarks().size());
+			} else if (dedupService == null) {
+				context.error("去重服务未装配，{} 条去重标记无法落库，跨执行去重将失效",
+						context.drainPendingDedupMarks().size());
+			} else {
+				try {
+					dedupService.flushPendingMarks(context.drainPendingDedupMarks(), flowId);
+				} catch (Exception e) {
+					context.error("去重标记落库失败（已落输出不受影响，未落标记下次重跑重复采集）: {}",
+							describe(e));
+				}
+			}
 		}
-		if (webhookEventService != null) {
-			webhookEventService.publishExecutionFinished(recordId, flowId, flowName, status,
-					context.getOutputs().size(), category);
+		// 3) 执行记录 finish（失败不阻断 checkpoint/webhook/告警）
+		if (executionRecordService != null && recordId != null) {
+			try {
+				executionRecordService.finish(recordId, status, context.getOutputs().size(), errorMessage,
+						context.getOutputs(), category, snapshotHtml,
+						com.alibaba.fastjson2.JSON.toJSONString(context.getNodeTimings()));
+			} catch (Exception e) {
+				context.error("执行记录 finish 落库失败，不阻断 checkpoint 等收尾: {}", describe(e));
+			}
+		}
+		// 4) 失败/被停止且有流程 XML：保存 checkpoint 供续跑
+		// （续跑执行 suppressCheckpointSave：失败保留原 checkpoint，不另存双 READY）
+		if (!success && checkpointService != null && flowXml != null && recordId != null
+				&& !context.isSuppressCheckpointSave()) {
+			try {
+				checkpointService.save(recordId, flowId, flowName, flowXml, context, errorMessage);
+			} catch (Exception e) {
+				context.error("checkpoint 落库失败: {}", describe(e));
+			}
+		}
+		if (webhookEventService != null && recordId != null) {
+			try {
+				webhookEventService.publishExecutionFinished(recordId, flowId, flowName, status,
+						context.getOutputs().size(), category);
+			} catch (Exception e) {
+				context.error("执行完成 webhook 发布失败: {}", describe(e));
+			}
 		}
 		// 执行 finish 后评估告警规则（窗口统计包含本次执行）；评估失败不影响执行结果
 		evaluateAlerts(flowId, flowName);
@@ -344,6 +407,13 @@ public class Gitlee {
 			executeaNextNodes(pool, node, context, variables);
 			return;
 		}
+		// 续跑幂等：上次已完成的下游节点不重复执行（防重复输出/副作用），只透传到其下游；
+		// 续跑根节点已在计算跳过集时排除。普通执行跳过集为空，无影响。
+		if (node.getNodeId() != null && context.getResumeSkipNodeIds().contains(node.getNodeId())) {
+			context.info("续跑跳过已完成节点[{}:{}]，不重复执行", node.getNodeName(), node.getNodeId());
+			executeaNextNodes(pool, node, context, variables);
+			return;
+		}
 		if (!executeCondition(fromNode, node, context, variables)) {
 			return;
 		}
@@ -381,9 +451,20 @@ public class Gitlee {
 				context.info("续跑节点[{}]从循环下标 {} 继续（共 {} 次）", node.getNodeName(), loopStart, loopCount);
 			}
 			final int totalLoopCount = loopCount;
+			// 失败率优雅停批：本循环派发开始后停批 -> 不再派发新迭代，但已派发/
+			// 排队的迭代及其下游继续跑完（排空），checkpoint 游标前的迭代都真正
+			// 完成。若进入本节点时已停批，说明本节点是在途迭代的下游子树，
+			// 其循环属于该迭代的一部分，应完整跑完而不是被停批截断。
+			boolean batchStoppedAtEntry = context.isBatchStopped();
 			for (int i = loopStart; i < loopCount; i++) {
 				final int loopIndex = i;
-				if (context.isRunning()) {
+				if (!context.isRunning()) {
+					break; // 硬停（取消/超时）：不再派发
+				}
+				if (context.isBatchStopped() && !batchStoppedAtEntry) {
+					break; // 失败率停批：停新迭代，在途任务由线程池 shutdown 排空
+				}
+				{
 					// 存入下标变量
 					Map<String, Object> nVariables = Maps.add(variables, loopVariableName, loopIndex);
 					Runnable runnable = () -> {
@@ -391,6 +472,7 @@ public class Gitlee {
 						if (context.isRunning()) {
 							try {
 								ExpressionHolder.setVariables(nVariables);
+								ExpressionHolder.setDebugMode(context.isDebugMode());
 								context.recordNodeStart(node, nVariables, loopIndex, totalLoopCount);
 								fireNodeEvent(context, "nodeStart", node, nVariables);
 								long nodeStartMs = System.currentTimeMillis();
@@ -404,6 +486,10 @@ public class Gitlee {
 								nVariables.put("ex", null);
 								context.recordNodeSuccess(node);
 								fireNodeEvent(context, "nodeEnd", node, nVariables);
+							} catch (java.util.concurrent.CancellationException e) {
+								// 取消/超时不是节点失败：不记失败/checkpoint 失败点/失败率
+								nVariables.put("ex", e);
+								context.debug("节点[{}:{}]已取消/超时停止", node.getNodeName(), node.getNodeId());
 							} catch (Exception e) {
 								nVariables.put("ex", e);
 								context.recordNodeFailure(node, nVariables, e);
@@ -413,9 +499,12 @@ public class Gitlee {
 								context.addError("节点[" + node.getNodeName() + ":" + node.getNodeId() + "]执行出错: " + describe(e));
 								context.error("执行节点[{}:{}]出错,异常信息：{}", node.getNodeName(), node.getNodeId(), e);
 							} finally {
+								ExpressionHolder.remove();
 								context.debug("执行节点[{}:{}]完毕", node.getNodeName(), node.getNodeId());
-								// 递归执行下一级
-								executeaNextNodes(pool, node, context, nVariables);
+								// 取消/超时后下游不得继续执行（原 finally 无条件递归）
+								if (context.isRunning()) {
+									executeaNextNodes(pool, node, context, nVariables);
+								}
 							}
 						}
 					};
@@ -440,11 +529,17 @@ public class Gitlee {
 		long interval = Math.max(0, NumberUtils.toLong(node.getStringJsonValue("retry-interval-ms"), 1000L));
 		RuntimeException last = null;
 		for (int attempt = 0; attempt <= retryCount; attempt++) {
+			context.checkRunning();
 			try {
 				executor.execute(node, context, variables);
 				return;
+			} catch (java.util.concurrent.CancellationException e) {
+				throw e;
 			} catch (RuntimeException e) {
 				last = e;
+				if (!context.isRunning()) {
+					throw new java.util.concurrent.CancellationException("执行已取消/超时停止，不重试");
+				}
 				if (attempt >= retryCount) break;
 				if (!isRetryable(e, variables)) {
 					context.info("节点[{}]失败不可重试（config/auth/选择器类）: {}", node.getNodeName(), describe(e));
@@ -459,7 +554,10 @@ public class Gitlee {
 				sleep = Math.min(30000L, sleep);
 				context.info("节点[{}]第{}次执行失败，{}ms 后重试（{}/{}）: {}",
 						node.getNodeName(), attempt + 1, sleep, attempt + 1, retryCount, describe(e));
-				try { Thread.sleep(sleep); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+				try { Thread.sleep(sleep); } catch (InterruptedException ie) {
+					Thread.currentThread().interrupt();
+					throw new java.util.concurrent.CancellationException("重试等待被取消/超时中断");
+				}
 			}
 		}
 		throw last;
@@ -496,9 +594,14 @@ public class Gitlee {
 		return -1;
 	}
 
-	/** 失败率停批：样本数达下限且失败率超阈值时停止整批（context.running=false） */
+	/**
+	 * 失败率停批：样本数达下限且失败率超阈值时优雅停批——不再派发新循环迭代，
+	 * 已提交/在途任务及其下游排空跑完（requestBatchStop，不 shutdownNow 丢弃
+	 * 排队任务），保证 checkpoint 循环游标之前的迭代都真正完成、输出与去重
+	 * 标记对齐，from_failure 续爬不丢排队迭代。取消/超时仍走硬停真停。
+	 */
 	private void checkFailureRate(GitleeContext context, GitleeNode node) {
-		if (context.isDebugMode()) return;
+		if (context.isDebugMode() || context.isBatchStopped() || !context.isRunning()) return;
 		double threshold = failureRateThreshold;
 		int minSamples = failureRateMinSamples;
 		try {
@@ -514,9 +617,9 @@ public class Gitlee {
 		int total = context.getSuccessCount() + context.getFailureCount();
 		if (total >= Math.max(1, minSamples) && total > 0
 				&& (double) context.getFailureCount() / total > threshold) {
-			context.error("失败率 {}/{} 超过阈值 {}，停止本批执行", context.getFailureCount(), total, threshold);
+			context.error("失败率 {}/{} 超过阈值 {}，停止本批执行（在途任务排空）", context.getFailureCount(), total, threshold);
 			context.addError("失败率超阈值停批: " + context.getFailureCount() + "/" + total);
-			context.setRunning(false);
+			context.requestBatchStop("failure-rate");
 		}
 	}
 
@@ -531,7 +634,17 @@ public class Gitlee {
 	 */
 	public Map<String, Object> debugNode(String xml, String nodeId, Map<String, Object> inputVariables,
 			String inputMode, Integer sampleLimit, String debugId) {
+		return debugNode(xml, nodeId, inputVariables, inputMode, sampleLimit, debugId, null);
+	}
+
+	/** timeoutMs 为空用配置 gitlee.debug.timeout-ms；钳制 [100, 600000]，到时真停并报 TIMEOUT */
+	public Map<String, Object> debugNode(String xml, String nodeId, Map<String, Object> inputVariables,
+			String inputMode, Integer sampleLimit, String debugId, Long timeoutMs) {
 		Map<String, Object> result = new java.util.LinkedHashMap<>();
+		long effectiveTimeoutMs = timeoutMs == null
+				? (debugTimeoutMs > 0 ? debugTimeoutMs : 120000L)
+				: Math.min(600000L, Math.max(100L, timeoutMs));
+		result.put("timeoutMs", effectiveTimeoutMs);
 		int limit = sampleLimit == null ? 10 : Math.min(100, Math.max(1, sampleLimit));
 		String mode = StringUtils.isBlank(inputMode) ? "manual" : inputMode.trim();
 		result.put("debugId", debugId);
@@ -572,6 +685,12 @@ public class Gitlee {
 			debugContexts.put(debugId, context);
 			debugThreads.put(debugId, Thread.currentThread());
 		}
+		// 超时看门狗：到时 requestStop（断连接/进程）+ interrupt 调试线程真停
+		Thread debugThread = Thread.currentThread();
+		java.util.concurrent.ScheduledFuture<?> watchdog = DEBUG_WATCHDOG.schedule(() -> {
+			context.requestStop("timeout");
+			debugThread.interrupt();
+		}, effectiveTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
 		Map<String, Object> variables = new HashMap<>();
 		Throwable failure = null;
 		String failedStage = null;
@@ -587,7 +706,7 @@ public class Gitlee {
 			result.put("nodeName", target.getNodeName());
 			result.put("shape", shape);
 			if (List.of("webhook", "export", "executeSql", "process").contains(String.valueOf(shape))) {
-				result.put("sideEffectWarning", "该节点类型调试时会真实执行其副作用（发送/写文件/写库/子流程），输出与去重已隔离");
+				result.put("sideEffectWarning", "该节点类型调试时只模拟不真实执行副作用（不发送/不写文件/不写库/不跑子流程），输出与去重已隔离");
 			}
 			if ("empty".equals(mode)) {
 				variables = new HashMap<>();
@@ -599,7 +718,7 @@ public class Gitlee {
 				List<GitleeNode> upstream = upstreamChain(root, target);
 				result.put("upstreamNodes", upstream.stream().map(n -> n.getNodeName() + ":" + n.getNodeId()).toList());
 				for (GitleeNode upstreamNode : upstream) {
-					if (!context.isRunning()) throw new IllegalStateException("调试已取消");
+					context.checkRunning();
 					executeSingleForDebug(upstreamNode, context, variables);
 				}
 				failedStage = null;
@@ -611,18 +730,25 @@ public class Gitlee {
 				variables.put(loopVariableName, 0);
 			}
 			executeSingleForDebug(target, context, variables);
+			boolean timedOut = "timeout".equals(context.getStopReason());
 			result.put("success", context.isRunning());
-			result.put("status", context.isRunning() ? "SUCCESS" : "CANCELLED");
+			result.put("status", context.isRunning() ? "SUCCESS" : (timedOut ? "TIMEOUT" : "CANCELLED"));
+			if (timedOut) {
+				failure = new java.util.concurrent.TimeoutException(
+						"单节点调试超时（" + effectiveTimeoutMs + "ms），已真停");
+			}
 		} catch (Throwable e) {
 			failure = e;
 			result.put("success", false);
-			result.put("status", context.isRunning() ? "FAILED" : "CANCELLED");
+			result.put("status", context.isRunning() ? "FAILED"
+					: ("timeout".equals(context.getStopReason()) ? "TIMEOUT" : "CANCELLED"));
 			if (failedStage != null) result.put("failedStage", failedStage);
 			result.putIfAbsent("inputVariables", VariableCodec.sanitizeVariables(variables));
 		} finally {
+			watchdog.cancel(false);
 			if (debugId != null) {
-				debugContexts.remove(debugId);
-				debugThreads.remove(debugId);
+				debugContexts.remove(debugId, context);
+				debugThreads.remove(debugId, debugThread);
 			}
 			debugSemaphore.release();
 			Thread.interrupted(); // 清除取消中断标记，避免污染调用线程
@@ -643,7 +769,8 @@ public class Gitlee {
 		if (failure != null) {
 			String category = "upstream".equals(failedStage) ? FailureClassifier.OTHER
 					: FailureClassifier.classify(failure, (Integer) snapshot[0], (String) snapshot[1]);
-			String code = "upstream".equals(failedStage) ? "upstream"
+			String code = "TIMEOUT".equals(result.get("status")) ? "timeout"
+					: "upstream".equals(failedStage) ? "upstream"
 					: FailureClassifier.detailedCode(category, failure, (Integer) snapshot[0]);
 			result.put("error", describe(failure));
 			result.put("failureCategory", category);
@@ -651,13 +778,24 @@ public class Gitlee {
 			result.put("errorCode", code);
 			result.put("suggestion", FailureClassifier.suggestion(code));
 			result.put("snapshotHtml", snapshot[1]);
+			// 展示预览只用清理后 HTML（沙箱 iframe），原始快照仅作纯文本源码查看
+			result.put("snapshotHtmlSanitized", VariableCodec.sanitizeSnapshotHtml((String) snapshot[1]));
 		}
 		return result;
 	}
 
 	private void executeSingleForDebug(GitleeNode node, GitleeContext context, Map<String, Object> variables) {
+		context.checkRunning();
 		String shape = node.getStringJsonValue("shape");
 		if (StringUtils.isBlank(shape) || "start".equals(shape)) {
+			return;
+		}
+		if ("export".equals(shape)) {
+			// 调试隔离（中央拦截）：文件导出只模拟不落盘，不覆盖正式导出文件。
+			// webhook/process/executeSql 写操作在各自执行器内同样模拟（纵深）。
+			variables.put("export-result", "[debug simulated: export file not written]");
+			variables.put("exportResult", "[debug simulated: export file not written]");
+			context.info("调试隔离：文件导出未真实写文件（模拟）节点[{}]", node.getNodeName());
 			return;
 		}
 		ShapeExecutor executor = executorMap.get(shape);
@@ -665,6 +803,7 @@ public class Gitlee {
 			throw new IllegalArgumentException("未知节点类型 shape=" + shape);
 		}
 		ExpressionHolder.setVariables(variables);
+		ExpressionHolder.setDebugMode(true);
 		try {
 			executeWithRetry(executor, node, context, variables);
 		} finally {
@@ -766,11 +905,31 @@ public class Gitlee {
 	/* ================= 断点续跑 ================= */
 
 	/**
-	 * 从 checkpoint 续跑。mode: from_failure=从失败节点带快照变量继续（默认，循环按游标续）；
-	 * retry_failed_queue=逐个重跑失败队列节点；restart=从头带快照变量重跑。
-	 * 幂等靠已有去重节点与输出幂等键。返回新执行记录 id 等信息。
+	 * 从 checkpoint 续跑（无租约入口，仅兼容旧调用）：没有 fencing token 时
+	 * markConsumed 会被拒、checkpoint 保持 READY。正式续跑入口须先 acquireLease
+	 * 再走带 owner/token 的重载。
 	 */
 	public Map<String, Object> resumeCheckpoint(ExecutionCheckpoint checkpoint, String mode) {
+		return resumeCheckpoint(checkpoint, mode, null, null);
+	}
+
+	/**
+	 * 从 checkpoint 续跑。mode: from_failure=从失败节点带快照变量继续（默认，循环按游标续）；
+	 * retry_failed_queue=逐个重跑失败队列节点；restart=从头带快照变量重跑（显式全量重跑，
+	 * 不跳过已完成节点，靠去重节点/输出幂等防重复数据）。
+	 * 幂等（from_failure / retry_failed_queue）：上次已完成的下游节点跳过不重复执行
+	 * （只透传变量，见 GitleeContext.resumeSkipNodeIds），但循环未跑完时其后代/
+	 * 迭代内节点不跳过（每轮迭代都要执行，跳过会丢剩余迭代的输出）；失败节点在
+	 * 未跑完循环内时续跑根提升到最外层未跑完循环祖先并按游标续迭代。失败队列
+	 * 先过滤为最小根集合，祖先节点重跑已覆盖的后代节点不再单独重跑。
+	 * 完成判定：抛异常/有节点错误/被停止/停批/续跑循环未跑到末尾均不算成功，
+	 * 不 markConsumed（释放租约保留原 checkpoint 供再次续跑，不另存新 checkpoint）；
+	 * 只有真正完成才带 fencing token CAS 消费 checkpoint。
+	 * 租约：执行期间心跳续期（LEASE_MS/3），续期失败说明租约已被抢占，立即停止执行。
+	 * 返回新执行记录 id 等信息。
+	 */
+	public Map<String, Object> resumeCheckpoint(ExecutionCheckpoint checkpoint, String mode,
+			String leaseOwner, Long leaseToken) {
 		Map<String, Object> result = new java.util.LinkedHashMap<>();
 		String resumeMode = StringUtils.isBlank(mode) ? "from_failure" : mode.trim();
 		result.put("mode", resumeMode);
@@ -780,12 +939,20 @@ public class Gitlee {
 						ExecutionRecord.TRIGGER_RESUME);
 		result.put("executionId", recordId);
 		GitleeContext context = new GitleeContext();
+		// 续跑失败保留原 checkpoint 再次续跑，收尾不另存新 checkpoint（避免双 READY）
+		context.setSuppressCheckpointSave(true);
 		if (recordId != null) runningContexts.put(recordId, context);
+		// 本次续跑必须跑到末尾的循环根节点（未跑完循环的续跑根），完成判定用
+		List<String> expectedLoopRoots = new ArrayList<>();
 		Map<String, Object> variables = VariableCodec.restoreVariables(checkpoint.getVariablesJson(),
 				checkpoint.getSnapshotHtml(), checkpoint.getStatusCode());
+		java.util.concurrent.atomic.AtomicBoolean leaseLost = new java.util.concurrent.atomic.AtomicBoolean(false);
+		Thread heartbeat = startLeaseHeartbeat(checkpoint.getId(), leaseOwner, leaseToken, context, leaseLost);
 		Exception thrown = null;
 		try {
 			GitleeNode root = GitleeFlowUtils.loadXMLFromString(checkpoint.getFlowXml());
+			Map<String, List<Integer>> progress = parseLoopProgress(checkpoint.getLoopProgressJson());
+			List<String> completed = parseCompletedNodes(checkpoint.getCompletedNodesJson());
 			if ("restart".equals(resumeMode)) {
 				executeRoot(root, context, variables);
 			} else if ("retry_failed_queue".equals(resumeMode)) {
@@ -794,13 +961,38 @@ public class Gitlee {
 				if (queue.isEmpty()) {
 					queue = List.of(Map.of("nodeId", String.valueOf(checkpoint.getFailedNodeId())));
 				}
-				java.util.Set<String> done = new java.util.HashSet<>();
+				List<String> queuedIds = new ArrayList<>();
 				for (Map<String, Object> entry : queue) {
 					String nodeId = String.valueOf(entry.get("nodeId"));
-					if (!done.add(nodeId)) continue;
+					if (!queuedIds.contains(nodeId)) queuedIds.add(nodeId);
+				}
+				// 失败节点在未跑完循环内时提升到最外层未跑完循环祖先：只重跑迭代内
+				// 节点无法推进剩余迭代，会误报完成并丢数据
+				List<String> escalatedIds = new ArrayList<>();
+				for (String nodeId : queuedIds) {
+					String escalated = resumeRootId(root, nodeId, progress);
+					if (!escalatedIds.contains(escalated)) escalatedIds.add(escalated);
+				}
+				// 最小根集合：队列中祖先+后代同时失败时只重跑祖先（其下游遍历已含后代），
+				// 否则后代会被执行两遍、重复输出
+				List<String> rootIds = minimalResumeRoots(root, escalatedIds);
+				context.getResumeSkipNodeIds().addAll(resumeSkipNodes(root, completed, progress,
+						new java.util.HashSet<>(rootIds)));
+				for (String nodeId : rootIds) {
 					GitleeNode node = findNode(root, nodeId);
-					if (node == null) continue;
-					// 重跑失败节点及其下游
+					if (node == null) {
+						context.addError("续跑失败队列节点已不存在: " + nodeId);
+						continue;
+					}
+					if (isUnfinishedLoop(progress, nodeId)) {
+						expectedLoopRoots.add(nodeId);
+					}
+					// 循环游标：失败节点从记录的迭代下标继续，不重跑已完成迭代
+					List<Integer> pair = progress.get(nodeId);
+					if (pair != null && !pair.isEmpty()) {
+						context.getResumeLoopStart().put(nodeId, pair.get(0));
+					}
+					// 重跑失败节点及其未完成下游（已完成下游在跳过集中）
 					int nThreads = clampThreads(NumberUtils.toInt(root.getStringJsonValue(ShapeExecutor.THREAD_COUNT), 8));
 					ThreadPool pool = ThreadPool.create(nThreads, queueCapacity);
 					context.setThreadPool(pool);
@@ -816,12 +1008,30 @@ public class Gitlee {
 				if (failed == null) {
 					throw new IllegalStateException("checkpoint 失败节点已不存在: " + checkpoint.getFailedNodeId());
 				}
-				// 循环游标：失败节点从记录的迭代下标继续
-				Map<String, List<Integer>> progress = parseLoopProgress(checkpoint.getLoopProgressJson());
-				List<Integer> pair = progress.get(checkpoint.getFailedNodeId());
-				if (pair != null && !pair.isEmpty()) {
-					context.getResumeLoopStart().put(checkpoint.getFailedNodeId(), pair.get(0));
+				// 失败节点在未跑完循环内时提升到最外层未跑完循环祖先按游标续迭代；
+				// 失败节点本身就是未跑完循环时根不变
+				String resumeRootId = resumeRootId(root, checkpoint.getFailedNodeId(), progress);
+				GitleeNode resumeRoot = findNode(root, resumeRootId);
+				if (resumeRoot == null) {
+					throw new IllegalStateException("checkpoint 续跑根节点已不存在: " + resumeRootId);
 				}
+				if (!resumeRootId.equals(checkpoint.getFailedNodeId())) {
+					context.info("续跑根由失败节点[{}]提升到未跑完循环祖先[{}:{}]，按游标续迭代",
+							checkpoint.getFailedNodeId(), resumeRoot.getNodeName(), resumeRootId);
+				}
+				failed = resumeRoot;
+				// 循环游标：续跑根从记录的迭代下标继续（重跑该迭代，去重防重复输出）
+				List<Integer> pair = progress.get(resumeRootId);
+				if (pair != null && !pair.isEmpty()) {
+					context.getResumeLoopStart().put(resumeRootId, pair.get(0));
+				}
+				if (isUnfinishedLoop(progress, resumeRootId)) {
+					expectedLoopRoots.add(resumeRootId);
+				}
+				// 已完成下游跳过（续跑根除外、未跑完循环的后代不跳过）：
+				// 上次失败后 finally 仍跑过的非迭代下游不重复执行
+				context.getResumeSkipNodeIds().addAll(resumeSkipNodes(root, completed, progress,
+						java.util.Set.of(resumeRootId)));
 				context.setRootNode(root);
 				int nThreads = clampThreads(NumberUtils.toInt(root.getStringJsonValue(ShapeExecutor.THREAD_COUNT), 8));
 				ThreadPool pool = ThreadPool.create(nThreads, queueCapacity);
@@ -838,19 +1048,227 @@ public class Gitlee {
 		} catch (Exception e) {
 			thrown = e;
 		} finally {
+			if (heartbeat != null) heartbeat.interrupt();
 			if (recordId != null) runningContexts.remove(recordId);
+		}
+		// 未真正完成不得误报成功：续跑循环根必须在本执行内跑到末尾迭代，
+		// 否则（如循环次数变为 0、节点被条件跳过）记错误、保留 checkpoint
+		if (thrown == null && context.getErrors().isEmpty() && context.isRunning()
+				&& !context.isBatchStopped()) {
+			for (String loopRootId : expectedLoopRoots) {
+				int[] pair = context.getLoopProgress().get(loopRootId);
+				if (pair == null || pair.length < 2 || pair[0] + 1 < pair[1]) {
+					context.addError("续跑未真正完成：循环节点 " + loopRootId + " 未跑到末尾"
+							+ (pair == null ? "（本次未执行）"
+									: "（进度 " + pair[0] + "/" + pair[1] + "）")
+							+ "，checkpoint 保留供再次续跑");
+				}
+			}
 		}
 		finishRecord(recordId, context, thrown, checkpoint.getFlowId(), checkpoint.getFlowName(),
 				checkpoint.getFlowXml());
-		boolean success = thrown == null && context.getErrors().isEmpty() && context.isRunning();
+		boolean success = thrown == null && context.getErrors().isEmpty() && context.isRunning()
+				&& !context.isBatchStopped() && !leaseLost.get();
 		result.put("success", success);
 		result.put("outputCount", context.getOutputs().size());
 		result.put("errors", context.getErrors());
 		if (thrown != null) result.put("error", describe(thrown));
-		if (checkpointService != null && recordId != null) {
-			checkpointService.markConsumed(checkpoint.getId(), recordId);
+		if (leaseLost.get()) result.put("leaseLost", true);
+		if (checkpointService != null) {
+			if (success && recordId != null) {
+				// 真正完成才消费：带 fencing token CAS 写 checkpoint，
+				// 租约已被抢占时写不进去（checkpointConsumed=false 如实返回）
+				boolean consumed = checkpointService.markConsumed(checkpoint.getId(), recordId,
+						leaseOwner, leaseToken);
+				result.put("checkpointConsumed", consumed);
+				if (!consumed) result.put("leaseLost", true);
+			} else {
+				// 未真正完成/无执行记录：不消费，释放租约保留原 checkpoint 供再次续跑
+				checkpointService.releaseLease(checkpoint.getId(), leaseOwner, leaseToken);
+				result.put("checkpointConsumed", false);
+			}
 		}
 		return result;
+	}
+
+	/**
+	 * 租约心跳：每 LEASE_MS/3 带 fencing token 续期一次，防止长续跑（>30 分钟）
+	 * 租约过期被第二个 resume 抢占双跑。续期失败=租约已被抢占，停止本次执行。
+	 * 无 token（兼容入口）不启动心跳。
+	 */
+	private Thread startLeaseHeartbeat(String checkpointId, String leaseOwner, Long leaseToken,
+			GitleeContext context, java.util.concurrent.atomic.AtomicBoolean leaseLost) {
+		if (checkpointService == null || leaseOwner == null || leaseToken == null) {
+			return null;
+		}
+		Thread heartbeat = new Thread(() -> {
+			while (!Thread.currentThread().isInterrupted()) {
+				try {
+					Thread.sleep(Math.max(1000L, CheckpointService.LEASE_MS / 3));
+				} catch (InterruptedException e) {
+					return;
+				}
+				if (!checkpointService.renewLease(checkpointId, leaseOwner, leaseToken)) {
+					leaseLost.set(true);
+					context.addError("续跑租约已被抢占（fencing token 失效），停止本次续跑执行");
+					context.setRunning(false);
+					return;
+				}
+			}
+		}, "checkpoint-lease-heartbeat");
+		heartbeat.setDaemon(true);
+		heartbeat.start();
+		return heartbeat;
+	}
+
+	/**
+	 * 失败队列最小根集合：保持原顺序去重，并剔除「是队列中另一节点后代」的节点——
+	 * 祖先重跑时下游遍历必然经过后代，再单独重跑后代会重复执行其下游/重复输出。
+	 * 图中不存在的节点 id 保留（由调用方跳过），不影响过滤。
+	 */
+	static List<String> minimalResumeRoots(GitleeNode root, List<String> queuedIds) {
+		List<String> ids = new ArrayList<>();
+		for (String id : queuedIds) {
+			if (id != null && !ids.contains(id)) ids.add(id);
+		}
+		Map<String, java.util.Set<String>> descendants = new HashMap<>();
+		for (String id : ids) {
+			GitleeNode node = findNode(root, id);
+			descendants.put(id, node == null ? java.util.Set.of() : descendantIds(node));
+		}
+		List<String> roots = new ArrayList<>();
+		for (String id : ids) {
+			boolean covered = false;
+			for (String other : ids) {
+				if (!other.equals(id) && descendants.get(other).contains(id)) {
+					covered = true;
+					break;
+				}
+			}
+			if (!covered) roots.add(id);
+		}
+		return roots;
+	}
+
+	/** 节点的全部后代 id（不含自身，BFS 防环） */
+	private static java.util.Set<String> descendantIds(GitleeNode node) {
+		java.util.Set<String> result = new java.util.HashSet<>();
+		java.util.Queue<GitleeNode> queue = new java.util.ArrayDeque<>();
+		if (node.getNextNodes() != null) queue.addAll(node.getNextNodes());
+		while (!queue.isEmpty()) {
+			GitleeNode current = queue.poll();
+			if (current.getNodeId() == null || !result.add(current.getNodeId())) continue;
+			if (current.getNextNodes() != null) queue.addAll(current.getNextNodes());
+		}
+		result.remove(node.getNodeId());
+		return result;
+	}
+
+	/** 循环进度是否未跑完：pair=[最后开始下标, 总次数]，下标+1<总次数即未到末尾 */
+	static boolean isUnfinishedLoop(Map<String, List<Integer>> loopProgress, String nodeId) {
+		if (loopProgress == null || nodeId == null) return false;
+		List<Integer> pair = loopProgress.get(nodeId);
+		return pair != null && pair.size() >= 2 && pair.get(0) != null && pair.get(1) != null
+				&& pair.get(0) + 1 < pair.get(1);
+	}
+
+	/**
+	 * 续跑根提升：失败节点位于未跑完循环内（是未跑完循环节点的后代）时，
+	 * 只重跑失败节点无法推进剩余迭代，须从最外层未跑完循环祖先按游标续跑
+	 * （其下游遍历覆盖失败节点，去重防重复输出）。失败节点本身就是未跑完
+	 * 循环、或不在任何未跑完循环内时根不变。图中不存在的 id 原样返回。
+	 */
+	static String resumeRootId(GitleeNode root, String nodeId,
+			Map<String, List<Integer>> loopProgress) {
+		if (root == null || nodeId == null || loopProgress == null) return nodeId;
+		java.util.Set<String> unfinished = new java.util.HashSet<>();
+		for (String id : loopProgress.keySet()) {
+			if (isUnfinishedLoop(loopProgress, id)) unfinished.add(id);
+		}
+		if (unfinished.isEmpty()) return nodeId;
+		// 祖先集合（含自身）：沿父边 BFS
+		Map<String, List<String>> parents = new HashMap<>();
+		java.util.Queue<GitleeNode> queue = new java.util.ArrayDeque<>();
+		java.util.Set<String> visited = new java.util.HashSet<>();
+		queue.add(root);
+		while (!queue.isEmpty()) {
+			GitleeNode node = queue.poll();
+			if (node.getNodeId() != null && !visited.add(node.getNodeId())) continue;
+			if (node.getNextNodes() != null) {
+				for (GitleeNode next : node.getNextNodes()) {
+					if (next.getNodeId() != null && node.getNodeId() != null) {
+						parents.computeIfAbsent(next.getNodeId(), k -> new ArrayList<>())
+								.add(node.getNodeId());
+					}
+					queue.add(next);
+				}
+			}
+		}
+		java.util.Set<String> ancestors = new java.util.HashSet<>();
+		java.util.Queue<String> stack = new java.util.ArrayDeque<>();
+		stack.add(nodeId);
+		while (!stack.isEmpty()) {
+			String id = stack.poll();
+			if (!ancestors.add(id)) continue;
+			stack.addAll(parents.getOrDefault(id, List.of()));
+		}
+		List<String> candidates = new ArrayList<>();
+		for (String id : ancestors) {
+			if (unfinished.contains(id)) candidates.add(id);
+		}
+		if (candidates.isEmpty()) return nodeId;
+		// 最外层候选：不被其他候选覆盖（不是其他候选的后代）
+		for (String candidate : candidates) {
+			boolean covered = false;
+			for (String other : candidates) {
+				if (other.equals(candidate)) continue;
+				GitleeNode otherNode = findNode(root, other);
+				if (otherNode != null && descendantIds(otherNode).contains(candidate)) {
+					covered = true;
+					break;
+				}
+			}
+			if (!covered) return candidate;
+		}
+		return candidates.get(0);
+	}
+
+	/**
+	 * 续跑跳过集：已完成节点 - 续跑根 - 未跑完循环节点 - 未跑完循环的全部后代。
+	 * completedNodes 是节点级记录（任一迭代成功即记入）：循环未跑完时其后代是
+	 * 迭代内节点、每轮都要执行，整节点跳过会丢剩余迭代的输出（from_failure
+	 * 续爬输出 0 的根因）；只有与未跑完循环无关的已完成下游才跳过防重复副作用。
+	 */
+	static java.util.Set<String> resumeSkipNodes(GitleeNode root, List<String> completed,
+			Map<String, List<Integer>> loopProgress, java.util.Set<String> resumeRootIds) {
+		java.util.Set<String> skip = new java.util.HashSet<>();
+		if (completed == null) return skip;
+		java.util.Set<String> protectedIds = new java.util.HashSet<>();
+		if (resumeRootIds != null) protectedIds.addAll(resumeRootIds);
+		if (loopProgress != null) {
+			for (String id : loopProgress.keySet()) {
+				if (!isUnfinishedLoop(loopProgress, id)) continue;
+				protectedIds.add(id);
+				GitleeNode loopNode = root == null ? null : findNode(root, id);
+				if (loopNode != null) protectedIds.addAll(descendantIds(loopNode));
+			}
+		}
+		for (String nodeId : completed) {
+			if (nodeId == null || protectedIds.contains(nodeId)) continue;
+			skip.add(nodeId);
+		}
+		return skip;
+	}
+
+	@SuppressWarnings("unchecked")
+	static List<String> parseCompletedNodes(String json) {
+		if (StringUtils.isBlank(json)) return List.of();
+		try {
+			List<String> parsed = com.alibaba.fastjson2.JSON.parseObject(json, List.class);
+			return parsed == null ? List.of() : parsed;
+		} catch (Exception e) {
+			return List.of();
+		}
 	}
 
 	@SuppressWarnings("unchecked")

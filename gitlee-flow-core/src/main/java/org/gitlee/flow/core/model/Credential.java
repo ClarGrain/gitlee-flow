@@ -17,6 +17,10 @@ public class Credential {
     @Column(name="probe_keyword",length=255) private String probeKeyword;
     @Column(name="last_probe_at") private Date lastProbeAt;
     @Column(name="last_probe_status",length=16) private String lastProbeStatus;
+    /** 连续探活失败次数（dead 计数，alive 清零，unknown 不计）；达阈值才熔断拦截 */
+    @Column(name="probe_fail_count") private Integer probeFailCount;
+    /** 绑定确认：允许引用本凭据的流程名（逗号分隔，root flowName）；* = 显式共享全部；空 = 未绑定（旧数据/共享，见 require-binding） */
+    @Column(name="allowed_flows",length=1024) private String allowedFlows;
     @Column(name="create_date") private Date createDate;
     @Column(name="update_date") private Date updateDate;
     public String getId(){return id;} public void setId(String v){id=v;}
@@ -31,6 +35,8 @@ public class Credential {
     public String getProbeKeyword(){return probeKeyword;} public void setProbeKeyword(String v){probeKeyword=v;}
     public Date getLastProbeAt(){return lastProbeAt;} public void setLastProbeAt(Date v){lastProbeAt=v;}
     public String getLastProbeStatus(){return lastProbeStatus;} public void setLastProbeStatus(String v){lastProbeStatus=v;}
+    public Integer getProbeFailCount(){return probeFailCount;} public void setProbeFailCount(Integer v){probeFailCount=v;}
+    public String getAllowedFlows(){return allowedFlows;} public void setAllowedFlows(String v){allowedFlows=v;}
     public Date getCreateDate(){return createDate;} public void setCreateDate(Date v){createDate=v;}
     public Date getUpdateDate(){return updateDate;} public void setUpdateDate(Date v){updateDate=v;}
 }

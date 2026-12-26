@@ -42,7 +42,7 @@ public class ExecutionRecord {
 	@Column(name = "trigger_type", length = 16)
 	private String triggerType;
 
-	@Column(name = "status", length = 16)
+	@Column(name = "status", length = 32)
 	private String status;
 
 	@Column(name = "start_time")

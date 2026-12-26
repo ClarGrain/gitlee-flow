@@ -157,9 +157,11 @@ public class JsonApiExecutor implements ShapeExecutor, Grammerable {
 
 		HttpResponse response;
 		try (AutoCloseable permit = support.acquirePermit(url, node, context)) {
-			response = request.execute();
+			response = request.execute(context);
 			support.afterResponse(url, response.getStatusCode(), response.getHeaders(), credentialRef,
 					node, context, response.getHtml(), url);
+		} catch (java.util.concurrent.CancellationException e) {
+			throw e;
 		} catch (IllegalStateException e) {
 			throw e;
 		} catch (Exception e) {

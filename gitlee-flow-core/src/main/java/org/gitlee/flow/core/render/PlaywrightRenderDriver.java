@@ -20,6 +20,16 @@ public class PlaywrightRenderDriver implements RenderDriver {
         if(!available()) throw new IllegalStateException("Playwright 未安装：请加入 playwright 依赖并执行 playwright install chromium");
         Class<?> pwCls=Class.forName("com.microsoft.playwright.Playwright");
         Object pw=pwCls.getMethod("create").invoke(null);
+        // 取消/超时钩子：关闭 Playwright 驱动与浏览器进程，阻塞的 navigate/wait 立即报错真停
+        java.util.concurrent.atomic.AtomicReference<Object> browserRef=new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean closed=new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable closeAll=() -> {
+            if(!closed.compareAndSet(false,true)) return;
+            Object browser=browserRef.get();
+            if(browser!=null){ try{browser.getClass().getMethod("close").invoke(browser);}catch(Throwable ignore){} }
+            try{pwCls.getMethod("close").invoke(pw);}catch(Throwable ignore){}
+        };
+        AutoCloseable hook=o.context==null?null:o.context.registerCancellationHook(closeAll);
         try{
             Object chromium=pwCls.getMethod("chromium").invoke(pw);
             Class<?> launchCls=Class.forName("com.microsoft.playwright.BrowserType$LaunchOptions");
@@ -28,6 +38,8 @@ public class PlaywrightRenderDriver implements RenderDriver {
             if(StringUtils.isNotBlank(o.executablePath))
                 launchCls.getMethod("setExecutablePath",java.nio.file.Path.class).invoke(launch,java.nio.file.Path.of(o.executablePath));
             Object browser=chromium.getClass().getMethod("launch",launchCls).invoke(chromium,launch);
+            browserRef.set(browser);
+            if(o.context!=null) o.context.checkRunning();
             try{
                 Object page=browser.getClass().getMethod("newPage").invoke(browser);
                 Class<?> pageCls=page.getClass();
@@ -53,7 +65,10 @@ public class PlaywrightRenderDriver implements RenderDriver {
                 String html=(String)pageCls.getMethod("content").invoke(page);
                 String finalUrl=(String)pageCls.getMethod("url").invoke(page);
                 return new RenderResult(html,finalUrl,status,name(),Map.of());
-            } finally { browser.getClass().getMethod("close").invoke(browser); }
-        } finally { pwCls.getMethod("close").invoke(pw); }
+            } finally { closeAll.run(); }
+        } finally {
+            closeAll.run();
+            if(hook!=null){ try{hook.close();}catch(Exception ignore){} }
+        }
     }
 }

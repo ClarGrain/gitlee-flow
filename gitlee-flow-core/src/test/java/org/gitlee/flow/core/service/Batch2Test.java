@@ -8,7 +8,7 @@ public class Batch2Test {
         // 凭据加密/脱敏/头转换
         CredentialCrypto crypto=new CredentialCrypto("test-key-123");
         String cipher=crypto.encrypt("sessionid=abc123");
-        ok(cipher.startsWith("v1:")&&!cipher.contains("abc123"),"cipher format");
+        ok(cipher.startsWith("v2:")&&!cipher.contains("abc123"),"cipher format");
         eq(crypto.decrypt(cipher),"sessionid=abc123","decrypt");
         eq(CredentialCrypto.mask("sessionid=abc"),"se****(len=13)","mask");
         eq(CredentialService.toHeaders("cookie","a=1; b=2").get("Cookie"),"a=1; b=2","cookie header");

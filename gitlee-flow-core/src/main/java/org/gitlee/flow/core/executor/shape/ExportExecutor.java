@@ -36,7 +36,8 @@ import com.alibaba.fastjson2.JSONWriter;
  *   export-encoding 文件编码，默认 UTF-8
  *
  * CSV：Map 元素以全部键的并集（按首次出现顺序）为表头，缺失键为空；
- *      标量元素单列 value；字段含逗号/引号/换行时按 RFC 4180 转义。
+ *      标量元素单列 value；字段含逗号/引号/换行时按 RFC 4180 转义，
+ *      以 = + - @ \t \r 开头的单元格加单引号前缀防公式注入。
  * 执行后变量：export-result（同时写 exportResult 别名）= 导出文件绝对路径。
  */
 @Component
@@ -183,15 +184,36 @@ public class ExportExecutor implements ShapeExecutor, Grammerable {
 		sb.append("\r\n");
 	}
 
-	/** RFC 4180 转义：含逗号/引号/换行/回车时用双引号包裹，内部引号双写。 */
+	/**
+	 * CSV 单元格转义，两层防护（表头与数据行共用此入口）：
+	 * 1) 公式注入：单元格以 = + - @ \t \r 开头（或前导空格后紧跟这些字符，电子表格会
+	 *    忽略前导空格再解析公式）时加单引号前缀，使其按文本显示而非公式执行；
+	 * 2) RFC 4180：含逗号/引号/换行/回车时用双引号包裹，内部引号双写。
+	 * 前缀先加、再做 RFC 4180 判断，保证如 "=a,b" 输出为 "'=a,b"（带引号包裹）。
+	 */
 	public static String escapeCsv(String value) {
 		if (value == null) {
 			return "";
 		}
-		if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
-			return "\"" + value.replace("\"", "\"\"") + "\"";
+		String cell = isFormulaLike(value) ? "'" + value : value;
+		if (cell.contains(",") || cell.contains("\"") || cell.contains("\n") || cell.contains("\r")) {
+			return "\"" + cell.replace("\"", "\"\"") + "\"";
 		}
-		return value;
+		return cell;
+	}
+
+	/** 首字符（跳过前导空格）为公式触发字符 = + - @ \t \r 时视为公式注入风险。 */
+	static boolean isFormulaLike(String value) {
+		int i = 0;
+		while (i < value.length() && value.charAt(i) == ' ') {
+			i++;
+		}
+		if (i >= value.length()) {
+			return false;
+		}
+		char first = value.charAt(i);
+		return first == '=' || first == '+' || first == '-' || first == '@'
+				|| first == '\t' || first == '\r';
 	}
 
 	static String cellText(Object value) {

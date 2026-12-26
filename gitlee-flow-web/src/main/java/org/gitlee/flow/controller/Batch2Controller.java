@@ -44,6 +44,7 @@ public class Batch2Controller {
         Map<String,Object> m=new LinkedHashMap<>();
         m.put("items",credentials.listMasked());
         m.put("keyConfigured",credentials.keyConfigured());
+        m.put("keyDevMode",credentials.keyDevMode());
         m.put("warnDays",credentials.warnDays());
         return new JsonBean<>(m);
     }
@@ -59,7 +60,7 @@ public class Batch2Controller {
             }
             return new JsonBean<>(credentials.save(str(b.get("id")),str(b.get("name")),str(b.get("type")),
                 str(b.get("domain")),str(b.get("secret")),expires,str(b.get("enabled")),str(b.get("remark")),
-                str(b.get("probeUrl")),str(b.get("probeKeyword"))));
+                str(b.get("probeUrl")),str(b.get("probeKeyword")),str(b.get("allowedFlows"))));
         }catch(Exception e){ return new JsonBean<>(0,e.getMessage()); }
     }
     @PostMapping("/credentials/remove")

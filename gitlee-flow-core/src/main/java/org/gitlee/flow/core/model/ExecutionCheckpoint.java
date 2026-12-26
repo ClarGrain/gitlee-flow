@@ -98,6 +98,14 @@ public class ExecutionCheckpoint {
 	@Column(name = "lease_until")
 	private Date leaseUntil;
 
+	/**
+	 * 租约 fencing token（单调递增版本号）：每次抢占/释放/消费都 +1。
+	 * 续期、释放、写 checkpoint（markConsumed）必须带抢占时拿到的 token 做 CAS，
+	 * 租约过期被他人抢占后旧持有者的 token 即失效，不能再写。
+	 */
+	@Column(name = "lease_version")
+	private Long leaseVersion;
+
 	@Column(name = "resumed_execution_id", length = 32)
 	private String resumedExecutionId;
 
@@ -149,6 +157,8 @@ public class ExecutionCheckpoint {
 	public void setLeaseOwner(String leaseOwner) { this.leaseOwner = leaseOwner; }
 	public Date getLeaseUntil() { return leaseUntil; }
 	public void setLeaseUntil(Date leaseUntil) { this.leaseUntil = leaseUntil; }
+	public Long getLeaseVersion() { return leaseVersion; }
+	public void setLeaseVersion(Long leaseVersion) { this.leaseVersion = leaseVersion; }
 	public String getResumedExecutionId() { return resumedExecutionId; }
 	public void setResumedExecutionId(String resumedExecutionId) { this.resumedExecutionId = resumedExecutionId; }
 	public Date getCreateDate() { return createDate; }

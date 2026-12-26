@@ -8,25 +8,76 @@ import javax.xml.transform.stream.StreamResult;
 import org.apache.commons.lang3.StringUtils;
 import org.jsoup.*;
 import org.jsoup.nodes.*;
+import org.jsoup.safety.Cleaner;
+import org.jsoup.safety.Safelist;
 import org.jsoup.select.Elements;
 import org.springframework.stereotype.Service;
 /**
  * 选择器测试：输入 URL（服务端抓取）或粘贴 HTML + CSS/XPath 选择器，
  * 返回匹配数量、前 N 条文本/HTML 预览、高亮片段、候选选择器建议与稳定性评分。
+ *
+ * 安全/体积约定：
+ * - highlightHtml 是抓取/粘贴 HTML 经 jsoup Cleaner 白名单清理后的片段
+ *   （去 script/style/iframe/form/事件属性/javascript: 等），前端仍须放在
+ *   sandbox iframe 中展示（双层防护）；items[].html 是原始标记，仅供转义后以文本展示。
+ * - 来源 HTML、单条文本/HTML/属性、高亮单条与总量都有上限，截断时以
+ *   sourceTruncated / highlightTruncated / items[].*Truncated 标注，截断处带「…[已截断]」。
  */
 @Service
 public class SelectorTestService {
+    static final int MAX_SOURCE_CHARS=2_000_000;
+    static final int MAX_SELECTOR_CHARS=2000;
+    static final int MAX_URL_CHARS=4096;
+    static final int MAX_TEXT_CHARS=500;
+    static final int MAX_ITEM_HTML_CHARS=2000;
+    static final int MAX_ATTR_VALUE_CHARS=200;
+    static final int MAX_ATTRS=50;
+    static final int MAX_HIGHLIGHT_ITEM_CHARS=4000;
+    static final int MAX_HIGHLIGHT_TOTAL_CHARS=60_000;
+    static final String TRUNCATE_MARK="…[已截断]";
+    /** 高亮白名单：relaxed 基础上补结构标签与 class/id/title；不放行 style/on* 事件/srcset/form 等。 */
+    private static final Safelist HIGHLIGHT_SAFELIST=buildHighlightSafelist();
+    private static Safelist buildHighlightSafelist(){
+        Safelist s=Safelist.relaxed();
+        s.addTags("section","article","header","footer","main","nav","aside","figure","figcaption",
+            "details","summary","mark","time","hr","address","hgroup","s");
+        s.addAttributes(":all","class","id","title","lang","dir");
+        s.addAttributes("time","datetime");
+        s.addAttributes("details","open");
+        s.removeProtocols("a","href","ftp","ftps");
+        return s;
+    }
+    /** 清理单个匹配元素为可安全放入沙箱 iframe 的高亮片段（不改原文档）。 */
+    static String sanitizeHighlight(Element e,String baseUri){
+        Document dirty=Document.createShell(StringUtils.defaultString(baseUri));
+        dirty.body().appendChild(e.clone());
+        Document clean=new Cleaner(HIGHLIGHT_SAFELIST).clean(dirty);
+        return clean.body().html();
+    }
     public Map<String,Object> test(String url,String html,String selector,String type,int limit){
         if(StringUtils.isBlank(selector)) throw new IllegalArgumentException("选择器不能为空");
+        if(selector.trim().length()>MAX_SELECTOR_CHARS)
+            throw new IllegalArgumentException("选择器过长（上限 "+MAX_SELECTOR_CHARS+" 字符）");
+        if(StringUtils.isNotBlank(url)&&url.trim().length()>MAX_URL_CHARS)
+            throw new IllegalArgumentException("URL 过长（上限 "+MAX_URL_CHARS+" 字符）");
         int n=Math.min(50,Math.max(1,limit<=0?10:limit));
         String source; int status=0; String finalUrl=url;
-        if(StringUtils.isNotBlank(html)){ source=html; }
+        boolean sourceTruncated=false; int sourceChars=0;
+        if(StringUtils.isNotBlank(html)){
+            sourceChars=html.length();
+            if(html.length()>MAX_SOURCE_CHARS){ source=html.substring(0,MAX_SOURCE_CHARS); sourceTruncated=true; }
+            else source=html;
+        }
         else if(StringUtils.isNotBlank(url)){
             try{
                 Connection.Response r=Jsoup.connect(url.trim()).timeout(10000)
+                    .maxBodySize(MAX_SOURCE_CHARS)
                     .ignoreContentType(true).ignoreHttpErrors(true)
                     .userAgent("Mozilla/5.0 (compatible; GitleeFlow/1.0 selector-test)").execute();
                 status=r.statusCode(); source=r.body(); finalUrl=r.url().toString();
+                sourceChars=source.length();
+                // maxBodySize 按字节截断，字符数达到上限时近似标注（多字节页面可能漏标）
+                sourceTruncated=source.length()>=MAX_SOURCE_CHARS;
             }catch(Exception e){ throw new IllegalArgumentException("抓取 URL 失败: "+e.getMessage()); }
         }else throw new IllegalArgumentException("URL 与 HTML 至少填一个");
         Document doc=Jsoup.parse(source,StringUtils.defaultString(finalUrl));
@@ -41,34 +92,73 @@ public class SelectorTestService {
             catch(Exception e){ throw new IllegalArgumentException("CSS 选择器不合法: "+e.getMessage()); }
         }
         Map<String,Object> out=new LinkedHashMap<>();
-        out.put("type",kind); out.put("selector",sel); out.put("status",status); out.put("finalUrl",finalUrl);
+        out.put("type",kind); out.put("selector",sel); out.put("status",status);
+        out.put("finalUrl",finalUrl==null?null:truncate(finalUrl,2048));
         boolean fromHtml=StringUtils.isNotBlank(html);
         out.put("source",fromHtml?"html":"url");
         out.put("sourceLabel",fromHtml?"粘贴 HTML":"URL 抓取"+(status>0?"（HTTP "+status+"）":""));
+        out.put("sourceChars",sourceChars);
+        out.put("sourceTruncated",sourceTruncated);
         out.put("count",kind.equals("xpath")&&matched.isEmpty()?xpathTexts.size():matched.size());
         List<Map<String,Object>> items=new ArrayList<>();
         StringBuilder highlight=new StringBuilder();
         int total=matched.isEmpty()?xpathTexts.size():matched.size();
-        for(int i=0;i<Math.min(n,total);i++){
+        int shown=Math.min(n,total);
+        boolean highlightTruncated=false; int highlightShown=0; boolean itemTruncated=false;
+        for(int i=0;i<shown;i++){
             Map<String,Object> item=new LinkedHashMap<>(); item.put("index",i+1);
+            String fragment;
             if(!matched.isEmpty()){
                 Element e=matched.get(i);
                 item.put("tag",e.tagName());
-                item.put("text",truncate(e.text(),500));
-                item.put("html",truncate(e.outerHtml(),2000));
+                String text=e.text(), rawHtml=e.outerHtml();
+                item.put("text",truncate(text,MAX_TEXT_CHARS));
+                item.put("textTruncated",text.length()>MAX_TEXT_CHARS);
+                item.put("html",truncate(rawHtml,MAX_ITEM_HTML_CHARS));
+                item.put("htmlTruncated",rawHtml.length()>MAX_ITEM_HTML_CHARS);
                 Map<String,String> attrs=new LinkedHashMap<>();
-                e.attributes().forEach(a->attrs.put(a.getKey(),truncate(a.getValue(),200)));
+                boolean[] attrsTruncated={false};
+                e.attributes().forEach(a->{
+                    if(attrs.size()>=MAX_ATTRS){ attrsTruncated[0]=true; return; }
+                    if(a.getValue().length()>MAX_ATTR_VALUE_CHARS) attrsTruncated[0]=true;
+                    attrs.put(a.getKey(),truncate(a.getValue(),MAX_ATTR_VALUE_CHARS));
+                });
                 item.put("attrs",attrs);
-                highlight.append("<div class=\"gf-hl\" data-i=\"").append(i+1).append("\">")
-                    .append(truncate(e.outerHtml(),4000)).append("</div>");
+                item.put("attrsTruncated",attrsTruncated[0]);
+                if((Boolean)item.get("textTruncated")||(Boolean)item.get("htmlTruncated")||attrsTruncated[0])
+                    itemTruncated=true;
+                // 高亮只放清理后的片段，绝不把抓取 HTML 原样拼进预览
+                fragment=sanitizeHighlight(e,finalUrl);
             }else{
-                item.put("tag","(text)"); item.put("text",truncate(xpathTexts.get(i),500)); item.put("html","");
-                highlight.append("<div class=\"gf-hl\">").append(escape(xpathTexts.get(i))).append("</div>");
+                String text=xpathTexts.get(i);
+                item.put("tag","(text)");
+                item.put("text",truncate(text,MAX_TEXT_CHARS));
+                item.put("textTruncated",text.length()>MAX_TEXT_CHARS);
+                item.put("html",""); item.put("htmlTruncated",false);
+                item.put("attrs",Map.of()); item.put("attrsTruncated",false);
+                if(text.length()>MAX_TEXT_CHARS) itemTruncated=true;
+                // 先截断原文再转义，避免截断点切进 HTML 实体
+                fragment=escape(truncate(text,MAX_ITEM_HTML_CHARS));
+            }
+            if(fragment.length()>MAX_HIGHLIGHT_ITEM_CHARS){
+                fragment=truncate(fragment,MAX_HIGHLIGHT_ITEM_CHARS);
+                highlightTruncated=true;
+            }
+            String wrapper="<div class=\"gf-hl\" data-i=\""+(i+1)+"\">"+fragment+"</div>";
+            if(highlight.length()+wrapper.length()<=MAX_HIGHLIGHT_TOTAL_CHARS){
+                highlight.append(wrapper); highlightShown++;
+            }else{
+                highlightTruncated=true; // 总量预算用尽，后续条目不再进高亮预览（items 仍完整返回）
             }
             items.add(item);
         }
         out.put("items",items);
+        out.put("shown",shown);
+        out.put("previewLimit",n);
         out.put("highlightHtml",highlight.toString());
+        out.put("highlightShown",highlightShown);
+        out.put("highlightTruncated",highlightTruncated);
+        out.put("truncated",sourceTruncated||highlightTruncated||itemTruncated);
         out.put("stability",stability(sel,kind));
         out.put("candidates",matched.isEmpty()?List.of():candidates(doc,matched.get(0)));
         return out;
@@ -108,8 +198,11 @@ public class SelectorTestService {
     static List<Map<String,Object>> candidates(Document doc,Element e){
         LinkedHashMap<String,String> cand=new LinkedHashMap<>(); // selector -> kind
         String tag=e.tagName();
-        if(StringUtils.isNotBlank(e.id())) cand.put("#"+cssEscape(e.id()),"css");
-        List<String> classes=new ArrayList<>(e.classNames());
+        boolean idUsable=StringUtils.isNotBlank(e.id())&&e.id().length()<=100;
+        if(idUsable) cand.put("#"+cssEscape(e.id()),"css");
+        // class 数量/长度设上限，避免异常页面生成超长候选选择器撑大响应
+        List<String> classes=new ArrayList<>(e.classNames()).stream()
+            .filter(c->c.length()<=64).limit(5).toList();
         if(!classes.isEmpty()){
             cand.put(tag+"."+String.join(".",classes.stream().map(SelectorTestService::cssEscape).toList()),"css");
             cand.put("."+cssEscape(classes.get(0)),"css");
@@ -119,13 +212,14 @@ public class SelectorTestService {
                 cand.put(tag+"["+attr+"='"+e.attr(attr).replace("'","\\'")+"']","css");
         }
         Element parent=e.parent();
-        if(parent!=null&&StringUtils.isNotBlank(parent.id()))
+        if(parent!=null&&StringUtils.isNotBlank(parent.id())&&parent.id().length()<=100)
             cand.put("#"+cssEscape(parent.id())+" "+tag+(!classes.isEmpty()?"."+cssEscape(classes.get(0)):""),"css");
         cand.put(nthPath(e),"css");
-        if(StringUtils.isNotBlank(e.id())) cand.put("//"+tag+"[@id='"+e.id()+"']","xpath");
+        if(idUsable) cand.put("//"+tag+"[@id='"+e.id()+"']","xpath");
         if(!classes.isEmpty()) cand.put("//"+tag+"[contains(@class,'"+classes.get(0)+"')]","xpath");
         List<Map<String,Object>> out=new ArrayList<>();
         for(Map.Entry<String,String> en:cand.entrySet()){
+            if(en.getKey().length()>300) continue;
             int count;
             try{
                 if(en.getValue().equals("xpath")){ List<String> t=new ArrayList<>(); count=xpathElements(doc,en.getKey(),t).size()+t.size(); }
@@ -185,9 +279,12 @@ public class SelectorTestService {
         m.put("hints",hints);
         return m;
     }
+    /** 截断并标注；结果长度不超过 max（标记计入上限）。 */
     static String truncate(String s,int max){
         if(s==null) return "";
-        return s.length()<=max?s:s.substring(0,max)+"…";
+        if(s.length()<=max) return s;
+        if(max<=TRUNCATE_MARK.length()) return s.substring(0,max);
+        return s.substring(0,max-TRUNCATE_MARK.length())+TRUNCATE_MARK;
     }
     static String escape(String s){
         return StringUtils.defaultString(s).replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
