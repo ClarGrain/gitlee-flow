@@ -1,0 +1,57 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title">
+    <li class="layui-this">配置</li>
+  </ul>
+  <div class="layui-tab-content">
+    <div class="layui-tab-item layui-show">
+    	<form class="layui-form editor-form-node">
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">节点名称</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环次数</label>
+    			<div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount}}"></div>
+    		</div>
+    		<hr>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">源数据</label>
+    			<div class="layui-input-block" codemirror="export-source" placeholder="待导出的变量或表达式，如 ${items}" data-value="{{=d.data.object['export-source']}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">导出格式</label>
+    			<div class="layui-input-block">
+    				<select name="export-format">
+    					<option value="csv" {{d.data.object['export-format'] != 'json' && d.data.object['export-format'] != 'xlsx' && d.data.object['export-format'] != 'txt' ? 'selected':''}}>CSV</option>
+    					<option value="json" {{d.data.object['export-format'] == 'json' ? 'selected':''}}>JSON</option>
+    					<option value="xlsx" {{d.data.object['export-format'] == 'xlsx' ? 'selected':''}}>Excel (xlsx)</option>
+    					<option value="txt" {{d.data.object['export-format'] == 'txt' ? 'selected':''}}>文本 (txt)</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">文件路径</label>
+    			<div class="layui-input-block" codemirror="export-path" placeholder="如 /data/export/result.csv，可用表达式" data-value="{{=d.data.object['export-path']}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">文件编码</label>
+    			<div class="layui-input-block">
+    				<select name="export-encoding">
+    					<option value="UTF-8" {{d.data.object['export-encoding'] != 'GBK' && d.data.object['export-encoding'] != 'UTF-8-BOM' ? 'selected':''}}>UTF-8</option>
+    					<option value="UTF-8-BOM" {{d.data.object['export-encoding'] == 'UTF-8-BOM' ? 'selected':''}}>UTF-8 (BOM，Excel 友好)</option>
+    					<option value="GBK" {{d.data.object['export-encoding'] == 'GBK' ? 'selected':''}}>GBK</option>
+    				</select>
+    			</div>
+    		</div>
+    	</form>
+    </div>
+  </div>
+</div>

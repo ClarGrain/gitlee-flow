@@ -1,0 +1,45 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title">
+    <li class="layui-this">配置</li>
+  </ul>
+  <div class="layui-tab-content">
+    <div class="layui-tab-item layui-show">
+    	<form class="layui-form editor-form-node">
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">节点名称</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环次数</label>
+    			<div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount}}"></div>
+    		</div>
+    		<hr>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">源数据</label>
+    			<div class="layui-input-block" codemirror="transform-source" placeholder="待转换的变量或表达式，如 ${items}" data-value="{{=d.data.object['transform-source']}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">转换操作</label>
+    			<div class="layui-input-block">
+    				<textarea name="transform-operations" placeholder="每行一个转换操作，如字段映射、过滤、排序、去重等" class="layui-textarea" style="min-height:120px">{{=d.data.object['transform-operations'] || ''}}</textarea>
+    				<div class="gf-field-hint">对源数据依次执行的转换步骤，每行一个操作。</div>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">目标变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="transform-target" placeholder="转换结果存入的变量名" autocomplete="off" class="layui-input" value="{{=d.data.object['transform-target']}}">
+    			</div>
+    		</div>
+    	</form>
+    </div>
+  </div>
+</div>

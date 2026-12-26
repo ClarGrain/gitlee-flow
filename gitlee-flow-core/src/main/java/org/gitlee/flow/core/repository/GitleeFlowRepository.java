@@ -4,6 +4,8 @@ import java.util.Date;
 import java.util.List;
 
 import org.gitlee.flow.core.model.GitleeFlow;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -48,4 +50,10 @@ public interface GitleeFlowRepository extends JpaRepository<GitleeFlow, String>{
 	
 	@Query(value = "select new GitleeFlow(id,name) from GitleeFlow where id != ?1")
 	public List<GitleeFlow> selectOtherFlows(String id);
+
+	/** 按名称模糊搜索（不区分大小写） */
+	public Page<GitleeFlow> findByNameContainingIgnoreCase(String keyword, Pageable pageable);
+
+	/** 指定启用状态的流程数 */
+	public long countByEnabled(String enabled);
 }

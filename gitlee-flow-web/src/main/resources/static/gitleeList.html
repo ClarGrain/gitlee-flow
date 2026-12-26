@@ -2,6 +2,7 @@
 <html>
 <head>
 	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>GitleeFlow</title>
 	<link rel="stylesheet" href="js/layui/css/layui.css" />
 	<link rel="stylesheet" href="css/layui-blue.css" />
@@ -12,22 +13,72 @@
 <div class="gf-page">
 	<div class="gf-page-head">
 		<div><div class="gf-page-title">爬虫列表</div><div class="gf-page-sub">管理全部爬虫流程：编辑编排、配置定时、启用调度或手动运行</div></div>
-		<a class="layui-btn layui-btn-normal" href="editor.html"><i class="layui-icon">&#xe654;</i>添加爬虫</a>
+		<div class="gf-head-actions">
+			<button class="layui-btn" id="btn-import" type="button"><i class="layui-icon">&#xe681;</i>导入流程</button>
+			<a class="layui-btn layui-btn-normal" href="editor.html"><i class="layui-icon">&#xe654;</i>添加爬虫</a>
+		</div>
+	</div>
+	<div class="gf-toolbar">
+		<div class="gf-search" id="gf-flow-search-wrap">
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+			<input type="text" id="gf-flow-search" placeholder="搜索流程名称…" autocomplete="off">
+			<button class="gf-search-clear" id="gf-flow-clear" type="button" title="清空">✕</button>
+		</div>
+		<div class="gf-segmented" id="gf-flow-status" role="group" aria-label="状态筛选">
+			<button type="button" class="gf-on" data-enabled="">全部</button>
+			<button type="button" data-enabled="1">启用</button>
+			<button type="button" data-enabled="0">停用</button>
+		</div>
 	</div>
 	<div class="gf-card"><table class="layui-table" id="table" lay-filter="table"></table></div>
+	<input type="file" id="gf-import-file" accept=".json,application/json" style="display:none">
 </div>
 <script>
 	var $ = layui.$;
+	var filter = { keyword : '', enabled : '' };
+
+	function esc(v){
+		return String(v == null ? '' : v).replace(/[&<>"']/g,function(c){
+			return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+		});
+	}
+	// 后端若返回 JsonBean({code:1,...}) 则按 code 判定成败；无 code 视为成功
+	function beanOk(resp){
+		return !resp || resp.code == null || resp.code == 1 || resp.code == 0;
+	}
+	function beanMsg(resp, fallback){
+		return (resp && resp.message) || fallback;
+	}
+
 	var $table = layui.table.render({
 		id : 'table',
 		elem : '#table',
 		url : 'gitlee/list',
 		page : true,
+		where : { keyword : '', enabled : '' },
+		text : { none : '<div class="gf-empty"><div class="gf-empty-icon">◈</div><h3>没有找到流程</h3><p>换个关键词或状态筛选试试，或点击右上角新建 / 导入流程。</p></div>' },
 		parseData : function(resp){
+			var rows = (resp && resp.content) || [];
+			var count = resp && resp.totalElements != null ? resp.totalElements : rows.length;
+			// 兼容后端尚未支持 keyword / enabled 参数的情况：返回结果明显未过滤时前端再过滤本页
+			var kw = filter.keyword.toLowerCase();
+			var needClientFilter = rows.some(function(row){
+				if(kw && String(row.name || '').toLowerCase().indexOf(kw) < 0) return true;
+				if(filter.enabled !== '' && String(row.enabled) !== filter.enabled) return true;
+				return false;
+			});
+			if(needClientFilter){
+				rows = rows.filter(function(row){
+					if(kw && String(row.name || '').toLowerCase().indexOf(kw) < 0) return false;
+					if(filter.enabled !== '' && String(row.enabled) !== filter.enabled) return false;
+					return true;
+				});
+				count = rows.length;
+			}
 			return {
 				code : 0,
-				data : resp.content,
-				count : resp.totalElements
+				data : rows,
+				count : count
 			}
 		},
 		cols : [[{
@@ -40,49 +91,127 @@
 			field : 'name',
 			width : 150,
 			templet : function(row){
-				return '<a class="layui-btn layui-btn-sm gf-flow-name" href="editor.html?id='+row.id+'">'+row.name+'</a>';
+				return '<a class="layui-btn layui-btn-sm gf-flow-name" href="editor.html?id='+row.id+'">'+esc(row.name)+'</a>';
 			}
 		},{
 			title : 'cron表达式',
 			field : 'cron',
-			width : 136,
+			width : 132,
 			templet : function(row){
-				return '<a class="gf-chip'+(row.cron?'':' gf-chip-empty')+' btn-edit-cron" data-id="'+row.id+'" data-cron="'+row.cron+'">'+(row.cron || '编辑 cron')+'</a>';
+				return '<a class="gf-chip'+(row.cron?'':' gf-chip-empty')+' btn-edit-cron" data-id="'+row.id+'" data-cron="'+esc(row.cron || '')+'">'+esc(row.cron || '编辑 cron')+'</a>';
 			}
 		},{
 			title : '启用',
 			field : 'enabled',
-			width : 64,
+			width : 60,
 			templet : function(row){
-				return '<input type="checkbox" data-cron="'+(row.cron||'')+'" name="switch" lay-skin="switch" value="'+row.id+'" '+(row.enabled == 1 ? 'checked':'')+'>';
+				return '<input type="checkbox" data-cron="'+esc(row.cron||'')+'" name="switch" lay-skin="switch" value="'+row.id+'" '+(row.enabled == 1 ? 'checked':'')+'>';
 			}
 		},{
 			title : '创建时间',
-			width : 170,
+			width : 158,
 			field : 'createDate',
 			align : 'center'
 		},{
 			title : '上次执行时间',
-			width : 170,
+			width : 158,
 			field : 'lastExecuteTime',
 			align : 'center'
 		},{
 			title : '已执行',
 			field : 'executeCount',
-			width : 58,
+			width : 56,
 			align : 'center'
 		},{
 			title : '下次执行时间',
-			width : 170,
+			width : 158,
 			field : 'nextExecuteTime',
 			align : 'center'
 		},{
 			title : '操作',
-			width : 152,
+			width : 252,
 			align : 'center',
 			templet : '#buttons'
 		}]]
-	})
+	});
+
+	function reloadTable(){
+		$table.reload({
+			where : { keyword : filter.keyword, enabled : filter.enabled },
+			page : { curr : 1 }
+		});
+	}
+
+	// 搜索：输入防抖 + 回车立即
+	var searchTimer = null;
+	$('#gf-flow-search').on('input',function(){
+		$('#gf-flow-search-wrap').toggleClass('has-value', !!this.value);
+		var value = this.value;
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(function(){
+			filter.keyword = $.trim(value);
+			reloadTable();
+		}, 300);
+	}).on('keydown',function(e){
+		if(e.keyCode == 13){
+			clearTimeout(searchTimer);
+			filter.keyword = $.trim(this.value);
+			reloadTable();
+		}
+	});
+	$('#gf-flow-clear').on('click',function(){
+		$('#gf-flow-search').val('').focus();
+		$('#gf-flow-search-wrap').removeClass('has-value');
+		filter.keyword = '';
+		reloadTable();
+	});
+	// 状态筛选
+	$('#gf-flow-status').on('click','button',function(){
+		$(this).addClass('gf-on').siblings().removeClass('gf-on');
+		filter.enabled = $(this).data('enabled') == null ? '' : String($(this).data('enabled'));
+		reloadTable();
+	});
+
+	// 导入流程：选 JSON 文件后 POST /gitlee/import（JSON 请求体）
+	$('#btn-import').on('click',function(){
+		$('#gf-import-file').val('').click();
+	});
+	$('#gf-import-file').on('change',function(){
+		var file = this.files && this.files[0];
+		if(!file) return;
+		var reader = new FileReader();
+		reader.onload = function(){
+			var text = String(reader.result || '');
+			try{
+				JSON.parse(text);
+			}catch(e){
+				layui.layer.msg('导入失败：文件不是合法的 JSON');
+				return;
+			}
+			var loading = layui.layer.load(2);
+			$.ajax({
+				url : 'gitlee/import',
+				type : 'post',
+				contentType : 'application/json;charset=UTF-8',
+				data : text,
+				success : function(resp){
+					layui.layer.close(loading);
+					if(beanOk(resp)){
+						layui.layer.msg('导入成功',{time : 800},function(){ reloadTable(); });
+					}else{
+						layui.layer.msg('导入失败：' + beanMsg(resp,'未知错误'));
+					}
+				},
+				error : function(xhr){
+					layui.layer.close(loading);
+					layui.layer.msg('导入失败' + (xhr && xhr.status ? '（HTTP ' + xhr.status + '，接口可能尚未就绪）' : ''));
+				}
+			});
+		};
+		reader.onerror = function(){ layui.layer.msg('读取文件失败'); };
+		reader.readAsText(file);
+	});
+
 	layui.form.on('switch',function(e){
 		if(e.elem.checked && !$(e.elem).data('cron')){
 			layui.layer.msg('cron表达式不能为空！');
@@ -147,6 +276,50 @@
 			})
 			layui.layer.close(index);
 		})
+	}).on('click','.btn-copy',function(){
+		var id = $(this).data('id');
+		var loading = layui.layer.load(2);
+		$.ajax({
+			url : 'gitlee/copy',
+			data : { id : id },
+			success : function(resp){
+				layui.layer.close(loading);
+				if(beanOk(resp)){
+					layui.layer.msg('复制成功',{time : 600},function(){ reloadTable(); });
+				}else{
+					layui.layer.msg('复制失败：' + beanMsg(resp,'未知错误'));
+				}
+			},
+			error : function(xhr){
+				layui.layer.close(loading);
+				layui.layer.msg('复制失败' + (xhr && xhr.status ? '（HTTP ' + xhr.status + '，接口可能尚未就绪）' : ''));
+			}
+		})
+	}).on('click','.btn-export',function(){
+		var id = $(this).data('id');
+		var name = $(this).data('name') || ('gitlee-flow-' + id);
+		fetch('gitlee/export?id=' + encodeURIComponent(id), { headers : { 'Accept' : 'application/json' } })
+			.then(function(r){
+				if(!r.ok) throw new Error('HTTP ' + r.status);
+				var disposition = r.headers.get('Content-Disposition') || '';
+				var match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+				var filename = match ? decodeURIComponent(match[1]) : (name + '.json');
+				return r.blob().then(function(blob){ return { blob : blob, filename : filename }; });
+			})
+			.then(function(result){
+				var url = URL.createObjectURL(result.blob);
+				var a = document.createElement('a');
+				a.href = url;
+				a.download = result.filename;
+				document.body.appendChild(a);
+				a.click();
+				a.remove();
+				setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+				layui.layer.msg('导出成功');
+			})
+			.catch(function(e){
+				layui.layer.msg('导出失败（' + e.message + '，接口可能尚未就绪）');
+			});
 	}).on('click','.btn-edit-cron',function(){
 		var id = $(this).data('id');
 		var value = $(this).data('cron') || '';
@@ -161,6 +334,8 @@
 </script>
 <script type="text/html" id="buttons">
 	<a class="layui-btn layui-btn-sm btn-run" data-id="{{d.id}}">手动运行</a>
+	<a class="layui-btn layui-btn-sm btn-copy" data-id="{{d.id}}">复制</a>
+	<a class="layui-btn layui-btn-sm btn-export" data-id="{{d.id}}" data-name="{{d.name}}">导出</a>
 	<a class="layui-btn layui-btn-sm btn-remove" data-id="{{d.id}}">删除</a>
 </script>
 </body>

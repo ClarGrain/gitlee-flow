@@ -2,13 +2,14 @@
 <html>
 <head>
 	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>运行记录</title>
 	<link rel="stylesheet" href="js/layui/css/layui.css" />
 	<link rel="stylesheet" href="css/layui-blue.css" />
 	<link rel="stylesheet" href="css/modern.css" />
 	<script type="text/javascript" src="js/layui/layui.all.js"></script>
 	<style>
-		.gf-history-table{width:100%;border-collapse:collapse;font-size:13px}
+		.gf-history-table{width:100%;min-width:760px;border-collapse:collapse;font-size:13px}
 		.gf-history-table th{font-size:12px;font-weight:600;color:var(--gf-muted);letter-spacing:.04em;text-align:left;padding:12px 10px;border-bottom:1px solid var(--gf-border);white-space:nowrap}
 		.gf-history-table td{padding:12px 10px;border-bottom:1px solid var(--gf-border);vertical-align:top;color:var(--gf-ink)}
 		.gf-history-table tr:last-child td{border-bottom:none}
@@ -36,14 +37,14 @@
 		<div class="gf-stat"><div class="gf-stat-label">平均耗时</div><div class="gf-stat-value" id="stat-avg-duration">—</div><div class="gf-stat-hint">单次执行平均时长</div></div>
 	</div>
 	<div class="gf-card">
-		<table class="gf-history-table">
+		<div class="gf-table-wrap"><table class="gf-history-table">
 			<thead><tr>
 				<th>流程</th><th>触发方式</th><th>状态</th><th>开始时间</th><th>耗时</th><th>输出行数</th><th>失败原因</th>
 			</tr></thead>
 			<tbody id="history-body">
-				<tr><td colspan="7" class="gf-muted" style="text-align:center;padding:36px 10px">加载中…</td></tr>
+				<tr><td colspan="7"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></td></tr>
 			</tbody>
-		</table>
+		</table></div>
 		<div class="gf-history-foot"><span id="history-total"></span><span>仅展示最近 20 条</span></div>
 	</div>
 </div>
@@ -87,7 +88,7 @@
 				var rows = (page && page.content) || [];
 				setText('history-total', '共 ' + (page && page.totalElements != null ? page.totalElements : rows.length) + ' 条记录');
 				if (!rows.length) {
-					body.innerHTML = '<tr><td colspan="7" class="gf-muted" style="text-align:center;padding:36px 10px">暂无运行记录，执行一次流程后这里会出现记录。</td></tr>';
+					body.innerHTML = '<tr><td colspan="7"><div class="gf-empty gf-empty-sm"><div class="gf-empty-icon">◷</div><h3>暂无运行记录</h3><p>执行一次流程后，这里会出现记录。</p></div></td></tr>';
 					return;
 				}
 				body.innerHTML = rows.map(function (r) {

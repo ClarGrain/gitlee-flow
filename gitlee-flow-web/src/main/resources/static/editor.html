@@ -2,6 +2,7 @@
 <html>
 	<head>
 		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<title>GitleeFlow-Editor</title>
 		<link rel="stylesheet" href="js/layui/css/layui.css" />
 		<link rel="stylesheet" href="css/layui-blue.css" />
@@ -49,9 +50,34 @@
 					<li class="btn-graphical-xml">图形化编辑</li>
 				</ul>
 			</div>
-			<div class="sidebar-container"><div class="gf-sidebar-label">节点</div></div>
+			<div class="sidebar-container">
+				<div class="gf-sidebar-head">
+					<div class="gf-sidebar-label">节点</div>
+					<div class="gf-node-search">
+						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+						<input type="text" id="gf-node-search" placeholder="搜索节点…" autocomplete="off">
+					</div>
+				</div>
+				<div class="gf-node-empty" id="gf-node-empty" style="display:none">没有匹配的节点</div>
+			</div>
 			<div class="xml-container"><textarea></textarea></div>
 			<div class="editor-container"></div>
+			<div class="gf-canvas-guide" id="gf-canvas-guide" style="display:none">
+				<div class="gf-canvas-guide-card">
+					<div class="gf-canvas-guide-icon">◈</div>
+					<h3>从左侧拖入第一个节点</h3>
+					<p>把「开始抓取」「JSON API」等节点拖到画布上，<br>再从节点边缘拖出连线，编排你的爬虫流程。</p>
+					<div class="gf-canvas-guide-steps"><span>1 拖入节点</span><span>2 连线编排</span><span>3 右侧配置</span><span>4 测试运行</span></div>
+				</div>
+			</div>
+			<div class="gf-shortcut-bar" title="快捷键">
+				<span><kbd>Ctrl</kbd>+<kbd>S</kbd> 保存</span>
+				<span><kbd>Ctrl</kbd>+<kbd>Q</kbd> 测试运行</span>
+				<span><kbd>Ctrl</kbd>+<kbd>A</kbd> 全选</span>
+				<span><kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd>/<kbd>X</kbd> 复制·粘贴·剪切</span>
+				<span><kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> 撤销·恢复</span>
+				<span><kbd>Delete</kbd> 删除节点</span>
+			</div>
 			<div class="resize-container"></div>
 			<div class="properties-container"></div>
 		</div>		

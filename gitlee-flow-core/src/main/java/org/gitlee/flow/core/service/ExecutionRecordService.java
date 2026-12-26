@@ -1,5 +1,7 @@
 package org.gitlee.flow.core.service;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
@@ -169,6 +171,76 @@ public class ExecutionRecordService {
 			}
 			result.put("byFlow", byFlow);
 		}
+		return result;
+	}
+
+	/**
+	 * 仪表盘执行统计：今日执行数/成功数/失败数/成功率、近7天每日执行数与成功数、
+	 * 最近10条执行记录、失败TOP5流程。日期按服务器时区自然日划分；
+	 * successRate 为 0~1 小数（今日无已完成记录时为 null）。
+	 */
+	public Map<String, Object> dashboardStats() {
+		ZoneId zone = ZoneId.systemDefault();
+		LocalDate today = LocalDate.now(zone);
+		Date todayStart = Date.from(today.atStartOfDay(zone).toInstant());
+		Date tomorrowStart = Date.from(today.plusDays(1).atStartOfDay(zone).toInstant());
+		long todayTotal = repository.countByStartTimeGreaterThanEqualAndStartTimeLessThan(todayStart, tomorrowStart);
+		long todaySuccess = repository.countByStartTimeGreaterThanEqualAndStartTimeLessThanAndStatus(
+				todayStart, tomorrowStart, ExecutionRecord.STATUS_SUCCESS);
+		long todayFailed = repository.countByStartTimeGreaterThanEqualAndStartTimeLessThanAndStatus(
+				todayStart, tomorrowStart, ExecutionRecord.STATUS_FAILED);
+
+		// 近7天（含今日）按日聚合，零填充
+		LocalDate firstDay = today.minusDays(6);
+		Date from = Date.from(firstDay.atStartOfDay(zone).toInstant());
+		Map<LocalDate, long[]> byDay = new LinkedHashMap<>();
+		for (int i = 0; i < 7; i++) {
+			byDay.put(firstDay.plusDays(i), new long[3]); // [total, success, failed]
+		}
+		for (ExecutionRecord record : repository.findByStartTimeGreaterThanEqualOrderByStartTimeAsc(from)) {
+			if (record.getStartTime() == null) {
+				continue;
+			}
+			LocalDate day = record.getStartTime().toInstant().atZone(zone).toLocalDate();
+			long[] counts = byDay.get(day);
+			if (counts == null) {
+				continue;
+			}
+			counts[0]++;
+			if (ExecutionRecord.STATUS_SUCCESS.equals(record.getStatus())) {
+				counts[1]++;
+			} else if (ExecutionRecord.STATUS_FAILED.equals(record.getStatus())) {
+				counts[2]++;
+			}
+		}
+		List<Map<String, Object>> last7Days = new ArrayList<>();
+		byDay.forEach((day, counts) -> {
+			Map<String, Object> item = new LinkedHashMap<>();
+			item.put("date", day.toString());
+			item.put("total", counts[0]);
+			item.put("success", counts[1]);
+			item.put("failed", counts[2]);
+			last7Days.add(item);
+		});
+
+		List<Map<String, Object>> failureTop = new ArrayList<>();
+		for (Object[] row : repository.failureTopFlows(PageRequest.of(0, 5))) {
+			Map<String, Object> item = new LinkedHashMap<>();
+			item.put("flowId", row[0]);
+			item.put("flowName", row[1]);
+			item.put("failedCount", row[2] == null ? 0 : ((Number) row[2]).longValue());
+			failureTop.add(item);
+		}
+
+		Map<String, Object> result = new LinkedHashMap<>();
+		result.put("todayTotal", todayTotal);
+		result.put("todaySuccess", todaySuccess);
+		result.put("todayFailed", todayFailed);
+		long todayFinished = todaySuccess + todayFailed;
+		result.put("todaySuccessRate", todayFinished == 0 ? null : round4((double) todaySuccess / todayFinished));
+		result.put("last7Days", last7Days);
+		result.put("recentExecutions", repository.findTop10ByOrderByStartTimeDesc());
+		result.put("failureTopFlows", failureTop);
 		return result;
 	}
 

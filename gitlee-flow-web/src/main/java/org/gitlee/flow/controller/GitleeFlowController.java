@@ -2,6 +2,7 @@ package org.gitlee.flow.controller;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import jakarta.annotation.PostConstruct;
@@ -23,6 +24,8 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -83,8 +86,33 @@ public class GitleeFlowController {
 	 * @return Page<GitleeFlow> 所有爬虫的列表页
 	 */
 	@RequestMapping("/list")
-	public Page<GitleeFlow> list(@RequestParam(name = "page",defaultValue = "1")Integer page, @RequestParam(name = "limit",defaultValue = "1")Integer size){
-		return gitleeFlowService.findAll(PageRequest.of(page - 1, size,Sort.by(Direction.DESC,"createDate")));
+	public Page<GitleeFlow> list(@RequestParam(name = "page",defaultValue = "1")Integer page, @RequestParam(name = "limit",defaultValue = "1")Integer size,
+			@RequestParam(name = "keyword", required = false) String keyword){
+		return gitleeFlowService.findAll(PageRequest.of(page - 1, size,Sort.by(Direction.DESC,"createDate")), keyword);
+	}
+
+	/** 复制流程：名称加「副本」，新 id，enabled=0；返回新流程 id */
+	@RequestMapping("/copy")
+	public String copy(String id){
+		return gitleeFlowService.copy(id).getId();
+	}
+
+	/** 导出流程 JSON：{name, cron, xml} */
+	@RequestMapping("/export")
+	public Map<String, Object> export(String id){
+		return gitleeFlowService.exportFlow(id);
+	}
+
+	/** 导入流程 JSON {name, cron, xml} 创建流程（enabled=0）；返回新流程 id */
+	@PostMapping("/import")
+	public String importFlow(@RequestBody Map<String, Object> data){
+		if(data == null){
+			throw new IllegalArgumentException("导入内容不能为空");
+		}
+		return gitleeFlowService.importFlow(
+				data.get("name") == null ? null : data.get("name").toString(),
+				data.get("cron") == null ? null : data.get("cron").toString(),
+				data.get("xml") == null ? null : data.get("xml").toString()).getId();
 	}
 	
 	@RequestMapping("/save")

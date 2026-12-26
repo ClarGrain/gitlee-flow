@@ -35,4 +35,21 @@ public interface ExecutionRecordRepository extends JpaRepository<ExecutionRecord
 
 	@Query("select max(r.startTime) from ExecutionRecord r where (:flowId is null or r.flowId = :flowId)")
 	Date lastStartTime(@Param("flowId") String flowId);
+
+	/** 时间区间内执行数（仪表盘今日统计） */
+	long countByStartTimeGreaterThanEqualAndStartTimeLessThan(Date from, Date to);
+
+	/** 时间区间内指定状态执行数 */
+	long countByStartTimeGreaterThanEqualAndStartTimeLessThanAndStatus(Date from, Date to, String status);
+
+	/** 最近 N 条执行记录 */
+	List<ExecutionRecord> findTop10ByOrderByStartTimeDesc();
+
+	/** 某时间点之后的全部记录（仪表盘近7天按日聚合，Java 侧分组） */
+	List<ExecutionRecord> findByStartTimeGreaterThanEqualOrderByStartTimeAsc(Date from);
+
+	/** [flowId, flowName, failedCount] 失败次数 TOP（用 Pageable 限条数） */
+	@Query("select r.flowId, max(r.flowName), count(r) from ExecutionRecord r "
+			+ "where r.status = 'FAILED' group by r.flowId order by count(r) desc")
+	List<Object[]> failureTopFlows(Pageable pageable);
 }

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>仪表盘</title>
+	<link rel="stylesheet" href="js/layui/css/layui.css" />
+	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
+	<script type="text/javascript" src="js/layui/layui.all.js"></script>
+</head>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div><div class="gf-page-title">仪表盘</div><div class="gf-page-sub">流程、数据源与执行情况总览</div></div>
+		<div class="gf-head-actions">
+			<button class="layui-btn" id="gf-refresh" type="button">刷新</button>
+			<a class="layui-btn layui-btn-normal" href="editor.html"><i class="layui-icon">&#xe654;</i>新建流程</a>
+		</div>
+	</div>
+
+	<div class="gf-demo-banner" id="gf-demo-banner" style="display:none">
+		<span>⚠</span>
+		<span><b>演示数据</b>：统计接口 <code>GET /dashboard/stats</code> 尚未就绪，下方为占位演示数据，接口上线后将自动显示真实统计。</span>
+	</div>
+
+	<div class="gf-stat-row" id="gf-stats">
+		<div class="gf-stat"><div class="gf-stat-label">流程总数</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">全部爬虫流程</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">启用中</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">已开启定时调度</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">数据源</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">可连接的数据库</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">今日执行</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">全部触发方式合计</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">今日成功率</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">成功 / 已完成（成功+失败）</div></div>
+	</div>
+
+	<div class="gf-grid-2">
+		<div class="gf-card">
+			<div class="gf-section-head">
+				<div><div class="gf-section-title">近 7 天执行趋势</div><div class="gf-section-sub">每日执行总次数与成功 / 失败构成</div></div>
+				<div class="gf-legend">
+					<span><i style="background:var(--gf-accent)"></i>成功</span>
+					<span><i style="background:#fca5a5"></i>失败</span>
+				</div>
+			</div>
+			<div class="gf-trend" id="gf-trend"><div class="gf-skeleton gf-skeleton-chart"></div></div>
+		</div>
+		<div class="gf-card">
+			<div class="gf-section-head">
+				<div><div class="gf-section-title">失败 TOP</div><div class="gf-section-sub">失败次数最多的流程</div></div>
+			</div>
+			<div id="gf-top-failures">
+				<div class="gf-skeleton gf-skeleton-row"></div>
+				<div class="gf-skeleton gf-skeleton-row"></div>
+				<div class="gf-skeleton gf-skeleton-row"></div>
+			</div>
+		</div>
+	</div>
+
+	<div class="gf-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">最近执行</div><div class="gf-section-sub">最新完成的流程运行记录</div></div>
+			<a class="layui-btn layui-btn-sm" href="history.html">全部记录</a>
+		</div>
+		<div class="gf-table-wrap">
+			<table class="gf-table">
+				<thead><tr><th>流程</th><th>状态</th><th>开始时间</th><th>耗时</th><th>触发方式</th></tr></thead>
+				<tbody id="gf-recent">
+					<tr><td colspan="5"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</div>
+<script>
+(function () {
+	var TRIGGER_LABELS = { SCHEDULED: '定时', MANUAL: '手动', REST: '接口调用', TEST: '编辑器测试' };
+	var STATUS_LABELS = { SUCCESS: '成功', FAILED: '失败', RUNNING: '运行中' };
+
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+		});
+	}
+	function num(v) { return v == null || isNaN(v) ? '—' : v; }
+	function fmtDuration(ms) {
+		if (ms == null || isNaN(ms)) return '—';
+		if (ms < 1000) return ms + ' ms';
+		if (ms < 60000) return (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+		return Math.floor(ms / 60000) + ' 分 ' + Math.round(ms % 60000 / 1000) + ' 秒';
+	}
+	function fmtRate(v) {
+		if (v == null || isNaN(v)) return '—';
+		var pct = v <= 1 ? v * 100 : v;	// 兼容 0~1 与 0~100 两种约定
+		return pct.toFixed(1) + '%';
+	}
+	function emptyHtml(title, text) {
+		return '<div class="gf-empty gf-empty-sm"><div class="gf-empty-icon">◈</div><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p></div>';
+	}
+
+	function renderStats(s) {
+		var cards = [
+			{ label: '流程总数', value: num(s.flowTotal), hint: '全部爬虫流程' },
+			{ label: '启用中', value: num(s.flowEnabled), hint: '已开启定时调度' },
+			{ label: '数据源', value: num(s.datasourceTotal!=null?s.datasourceTotal:s.dataSourceTotal), hint: '可连接的数据库' },
+			{ label: '今日执行', value: num(s.todayExecutions!=null?s.todayExecutions:s.todayTotal), hint: '全部触发方式合计' },
+			{ label: '今日成功率', value: fmtRate(s.todaySuccessRate), hint: '成功 / 已完成（成功+失败）' }
+		];
+		document.getElementById('gf-stats').innerHTML = cards.map(function (c) {
+			return '<div class="gf-stat"><div class="gf-stat-label">' + c.label + '</div>'
+				+ '<div class="gf-stat-value">' + esc(c.value) + '</div>'
+				+ '<div class="gf-stat-hint">' + c.hint + '</div></div>';
+		}).join('');
+	}
+
+	function renderTrend(trend) {
+		var box = document.getElementById('gf-trend');
+		trend = (trend || []).filter(function (t) { return t; });
+		if (!trend.length) {
+			box.innerHTML = emptyHtml('暂无执行数据', '近 7 天还没有流程执行记录，运行一次流程后这里会出现趋势。');
+			return;
+		}
+		var W = 720, H = 252, padL = 34, padR = 10, padT = 26, padB = 30;
+		var plotW = W - padL - padR, plotH = H - padT - padB;
+		var max = Math.max.apply(null, trend.map(function (t) { return t.total || 0; }).concat([1]));
+		// y 轴刻度取整到好看的步长
+		var step = Math.max(1, Math.pow(10, Math.floor(Math.log10(max))));
+		if (max / step > 5) step *= 2; else if (max / step <= 2.5 && step > 1) step /= 2;
+		var yMax = Math.ceil(max / step) * step;
+		var slot = plotW / trend.length;
+		var barW = Math.min(44, slot * 0.52);
+		var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="近7天执行趋势柱状图">';
+		for (var g = 0; g <= yMax; g += step) {
+			var gy = padT + plotH - plotH * g / yMax;
+			svg += '<line class="gf-grid-line" x1="' + padL + '" y1="' + gy + '" x2="' + (W - padR) + '" y2="' + gy + '"/>'
+				+ '<text class="gf-axis" x="' + (padL - 7) + '" y="' + (gy + 4) + '" text-anchor="end">' + g + '</text>';
+		}
+		trend.forEach(function (t, i) {
+			var total = t.total || 0, success = Math.min(t.success || 0, total), fail = total - success;
+			var cx = padL + slot * i + slot / 2, x = cx - barW / 2;
+			var hTotal = plotH * total / yMax, hSuccess = plotH * success / yMax, hFail = hTotal - hSuccess;
+			var yBase = padT + plotH;
+			var date = String(t.date || '');
+			var label = date.length >= 10 ? date.substring(5, 10) : date;
+			svg += '<g><title>' + esc(date) + '：共 ' + total + ' 次，成功 ' + success + '，失败 ' + fail + '</title>';
+			if (total > 0) {
+				svg += '<rect class="gf-bar-total" x="' + x + '" y="' + (yBase - hTotal) + '" width="' + barW + '" height="' + hTotal + '" rx="4"/>';
+				if (hSuccess > 0) svg += '<rect class="gf-bar-success" x="' + x + '" y="' + (yBase - hSuccess) + '" width="' + barW + '" height="' + hSuccess + '" rx="4"/>';
+				if (hFail > 0) svg += '<rect class="gf-bar-fail" x="' + x + '" y="' + (yBase - hTotal) + '" width="' + barW + '" height="' + Math.max(hFail, 3) + '" rx="4"/>';
+				svg += '<text class="gf-bar-value" x="' + cx + '" y="' + (yBase - hTotal - 7) + '" text-anchor="middle">' + total + '</text>';
+			} else {
+				svg += '<rect class="gf-bar-total" x="' + x + '" y="' + (yBase - 3) + '" width="' + barW + '" height="3" rx="1.5"/>';
+			}
+			svg += '<text class="gf-axis" x="' + cx + '" y="' + (H - 9) + '" text-anchor="middle">' + esc(label) + '</text></g>';
+		});
+		svg += '</svg>';
+		box.innerHTML = svg;
+	}
+
+	function renderRecent(recent) {
+		var body = document.getElementById('gf-recent');
+		recent = recent || [];
+		if (!recent.length) {
+			body.innerHTML = '<tr><td colspan="5" style="white-space:normal">' + emptyHtml('暂无执行记录', '流程运行后，最近的执行情况会显示在这里。') + '</td></tr>';
+			return;
+		}
+		body.innerHTML = recent.map(function (r) {
+			var status = String(r.status || '').toUpperCase();
+			var badgeCls = status === 'SUCCESS' ? 'gf-badge-success' : (status === 'FAILED' ? 'gf-badge-failed' : (status === 'RUNNING' ? 'gf-badge-running' : 'gf-badge-muted'));
+			return '<tr>'
+				+ '<td class="gf-cell-strong">' + esc(r.flowName || '未命名流程') + '</td>'
+				+ '<td><span class="gf-badge ' + badgeCls + '">' + esc(STATUS_LABELS[status] || r.status || '—') + '</span></td>'
+				+ '<td class="gf-muted">' + esc(r.startTime || '—') + '</td>'
+				+ '<td>' + esc(fmtDuration(r.durationMs)) + '</td>'
+				+ '<td class="gf-muted">' + esc(TRIGGER_LABELS[r.triggerType] || r.triggerType || '—') + '</td>'
+				+ '</tr>';
+		}).join('');
+	}
+
+	function renderTopFailures(list) {
+		var box = document.getElementById('gf-top-failures');
+		list = (list || []).map(function(t){ if(t && t.failCount==null) t.failCount=t.failedCount; return t; }).filter(function (t) { return t && t.failCount > 0; });
+		if (!list.length) {
+			box.innerHTML = emptyHtml('暂无失败记录', '最近没有流程执行失败，保持得很好。');
+			return;
+		}
+		var max = Math.max.apply(null, list.map(function (t) { return t.failCount; }));
+		box.innerHTML = '<ol class="gf-rank">' + list.slice(0, 8).map(function (t, i) {
+			return '<li><span class="gf-rank-no">' + (i + 1) + '</span>'
+				+ '<span class="gf-rank-name" title="' + esc(t.flowName || '') + '">' + esc(t.flowName || '未命名流程') + '</span>'
+				+ '<span class="gf-rank-bar"><i style="width:' + Math.round(t.failCount / max * 100) + '%"></i></span>'
+				+ '<span class="gf-rank-count">' + esc(t.failCount) + ' 次</span></li>';
+		}).join('') + '</ol>';
+	}
+
+	function render(s) {
+		renderStats(s);
+		renderTrend(s.trend||s.last7Days);
+		renderRecent(s.recent||s.recentExecutions);
+		renderTopFailures(s.topFailures||s.failureTopFlows);
+	}
+
+	function demoData() {
+		var trend = [], today = new Date();
+		var totals = [12, 18, 9, 22, 16, 7, 14], fails = [1, 3, 0, 2, 4, 0, 1];
+		for (var i = 6; i >= 0; i--) {
+			var d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+			var mm = ('0' + (d.getMonth() + 1)).slice(-2), dd = ('0' + d.getDate()).slice(-2);
+			trend.push({ date: d.getFullYear() + '-' + mm + '-' + dd, total: totals[6 - i], success: totals[6 - i] - fails[6 - i] });
+		}
+		return {
+			flowTotal: 18, flowEnabled: 11, datasourceTotal: 4, todayExecutions: 14, todaySuccessRate: 0.929,
+			trend: trend,
+			recent: [
+				{ flowName: '示例流程 · 商品价格监控', status: 'SUCCESS', startTime: '今天 09:30:12', durationMs: 8420, triggerType: 'SCHEDULED' },
+				{ flowName: '示例流程 · 新闻聚合', status: 'SUCCESS', startTime: '今天 09:12:45', durationMs: 3120, triggerType: 'MANUAL' },
+				{ flowName: '示例流程 · 接口数据同步', status: 'FAILED', startTime: '今天 08:47:03', durationMs: 1204, triggerType: 'SCHEDULED' },
+				{ flowName: '示例流程 · 库存巡检', status: 'RUNNING', startTime: '今天 08:30:00', durationMs: null, triggerType: 'REST' }
+			],
+			topFailures: [
+				{ flowName: '示例流程 · 接口数据同步', failCount: 6 },
+				{ flowName: '示例流程 · 商品价格监控', failCount: 3 },
+				{ flowName: '示例流程 · 新闻聚合', failCount: 2 }
+			]
+		};
+	}
+
+	function load() {
+		fetch('dashboard/stats', { headers: { 'Accept': 'application/json' } })
+			.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+			.then(function (resp) {
+				var s = resp && resp.data && typeof resp.data === 'object' ? resp.data : resp;
+				if (!s || typeof s !== 'object' || (s.flowTotal == null && s.todayTotal == null && !s.last7Days)) {
+					throw new Error('empty');
+				}
+				document.getElementById('gf-demo-banner').style.display = 'none';
+				render(s);
+			})
+			.catch(function () {
+				document.getElementById('gf-demo-banner').style.display = 'flex';
+				render(demoData());
+			});
+	}
+
+	document.getElementById('gf-refresh').addEventListener('click', load);
+	load();
+})();
+</script>
+</body>
+</html>

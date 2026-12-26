@@ -6,6 +6,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Column;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 
 
@@ -32,6 +34,8 @@ public class GitleeFlow {
 	/**
 	 * xml流程图
 	 */
+	@Lob
+	@Column(columnDefinition = "longtext")
 	private String xml;
 	
 	private String enabled;

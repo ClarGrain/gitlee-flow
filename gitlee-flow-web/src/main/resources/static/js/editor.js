@@ -17,7 +17,10 @@ var GF_ICONS = {
 	executeSql: gfNodeIcon('#cffafe','#0891b2','<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>'),
 	function:   gfNodeIcon('#fce7f3','#db2777','<path d="M18 4h-2a4 4 0 0 0-4 4v12"/><path d="M8 8h8"/>'),
 	process:    gfNodeIcon('#e2e8f0','#475569','<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v4a2 2 0 0 0 2 2h7"/>'),
-	jsonApi:    gfNodeIcon('#ccfbf1','#0d9488','<path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/>')
+	jsonApi:    gfNodeIcon('#ccfbf1','#0d9488','<path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/>'),
+	transform:  gfNodeIcon('#ffedd5','#ea580c','<path d="M4 7h11"/><path d="m11 3 4 4-4 4"/><path d="M20 17H9"/><path d="m13 13-4 4 4 4"/>'),
+	webhook:    gfNodeIcon('#e0e7ff','#4f46e5','<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+	export:     gfNodeIcon('#dcfce7','#15803d','<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>')
 };
 function renderCodeMirror(){
 	cms = [];
@@ -180,6 +183,34 @@ $(function(){
 		if($('.sidebar-container')[0].scrollWidth>$('.sidebar-container')[0].clientWidth){
 			$('.sidebar-container').width($('.sidebar-container').width() + 3);
 		}
+		//节点面板搜索过滤（按节点名称 / shape 名匹配）
+		$('#gf-node-search').on('input',function(){
+			var keyword = $.trim(this.value).toLowerCase();
+			var visible = 0;
+			$('.sidebar-container .gf-node-item').each(function(){
+				var hay = (($(this).attr('data-title') || '') + ' ' + ($(this).attr('data-name') || '')).toLowerCase();
+				var show = !keyword || hay.indexOf(keyword) > -1;
+				$(this).toggle(show);
+				if(show) visible++;
+			});
+			$('#gf-node-empty').toggle(visible == 0);
+		}).on('keydown keyup',function(e){
+			e.stopPropagation();	//避免触发 Ctrl+S 等全局快捷键与属性表单序列化
+		});
+		//空画布引导：除开始节点外没有节点时显示
+		var updateCanvasGuide = function(){
+			var vertices = editor.graph.getChildVertices(editor.graph.getDefaultParent());
+			var count = 0;
+			for(var i = 0;i < vertices.length;i++){
+				var cell = vertices[i];
+				if(!(cell.data && cell.data.get && cell.data.get('shape') == 'start')){
+					count++;
+				}
+			}
+			$('#gf-canvas-guide').toggle(count == 0);
+		};
+		editor.graph.getModel().addListener(mxEvent.CHANGE, updateCanvasGuide);
+		updateCanvasGuide();
 		layui.form.on('switch',function(e){
 			serializeForm();
 		});
@@ -316,6 +347,7 @@ $(function(){
 		if(id != null){
 			editor.importFromUrl('gitlee/xml?id=' +  id);
 		}
+		updateCanvasGuide();
 		editor.onSelectedCell();
 	}
 	/**
@@ -410,6 +442,8 @@ $(function(){
 				var item = document.createElement('div');
 				item.className = 'gf-node-item';
 				item.title = shape.title || '';
+				item.setAttribute('data-name', shape.name || '');
+				item.setAttribute('data-title', shape.title || '');
 				var label = document.createElement('span');
 				label.textContent = shape.title || shape.name;
 				item.appendChild(image);

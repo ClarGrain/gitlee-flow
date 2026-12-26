@@ -16,6 +16,9 @@ $(function(){
 		layui.element.tabChange("admin-tab",title);
 	}
 	layui.element.init();
+	$("#gf-side-toggle").on('click',function(){
+		$("body").toggleClass('gf-side-collapsed');
+	});
 	$("body").on('click','.menu-list li a',function(){
 		$(this).parents("ul").siblings().find("li.layui-this,dd.layui-this").removeClass('layui-this')
 	}).on('click','.menu-list > ul',function(){
@@ -23,7 +26,7 @@ $(function(){
 	}).on('click','.menu-list a',function(){
 		var href = $(this).data('link');
 		if(href){
-			var title = $(this).html();
+			var title = $(this).attr('title') || $.trim($(this).text());
 			openTab(title,href);
 			return false;
 		}

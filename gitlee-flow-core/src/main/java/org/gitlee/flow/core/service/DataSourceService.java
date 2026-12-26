@@ -18,6 +18,10 @@ public class DataSourceService {
 	public Page<DataSource> findAll(Pageable pageable){
 		return repository.findAll(pageable);
 	}
+
+	public long count(){
+		return repository.count();
+	}
 	
 	public List<DataSource> selectAll(){
 		return repository.selectAll();
