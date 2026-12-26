@@ -12,10 +12,14 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| 可视化编排 | 11 种节点拖拽连线，节点搜索、快捷键、撤销/重做、空画布引导 |
+| 可视化编排 | 13 种节点拖拽连线，节点搜索、快捷键、撤销/重做、空画布引导 |
 | 仪表盘 | 流程/数据源/今日执行/成功率统计，近 7 天趋势，失败 TOP，最近执行 |
 | 请求节点 | 网页抓取，代理池轮换、反爬请求头模板、超时与重定向控制 |
 | JSON API 节点 | JSON 请求体、JSONPath 提取、HTTP 错误即失败 |
+| 浏览器渲染节点 | JS 动态页面抓取：Playwright 真浏览器（可插拔驱动）/ http 静态兜底，等待选择器、滚动懒加载，结果同 resp 变量 |
+| 增量去重节点 | 已采记录库（sp_dedup_record）过滤旧数据，skip/update 策略，只放行新数据 |
+| 落库 upsert | 执行 SQL 节点 upsert 类型：主键冲突自动更新其余列 |
+| 失败重试 | 任意节点 retry-count / retry-interval-ms，指数退避 |
 | 数据清洗节点 | trim/去重/过滤空值/排序/截取等多行操作流水线 |
 | 文件导出节点 | 采集结果导出 CSV（RFC4180 转义）/ JSON |
 | Webhook 节点 | 抓取后回调通知，GET/POST、自定义请求头、超时控制 |
@@ -41,12 +45,14 @@
 | 子流程 | 调用其他流程 | 目标流程 |
 | 文件导出 | 导出 CSV/JSON | export-source / format / path |
 | Webhook | 回调通知 | webhook-url / method / body / headers |
+| 浏览器渲染 | JS 动态页抓取 | render-url / render-driver / render-wait-selector / render-scroll-times |
+| 增量去重 | 只放行新数据 | dedup-source / dedup-key-field / dedup-scope / dedup-strategy |
 
 清洗操作支持：`trim`、`upper`、`lower`、`distinct`、`filterNotBlank`、`filterNotNull`、`sort`、`sortDesc`、`reverse`、`limit:N`、`skip:N`，每行一个。
 
 ## 示例模板库
 
-`docs/templates/` 下 5 个可直接导入的流程（列表页「导入流程」）：新闻列表采集、JSON 接口采集、价格监控通知、导出 CSV 报表、分页循环采集。初始化脚本另内置「爬取码云GVP」「抓取每日菜价」两个示例。
+`docs/templates/` 下 6 个可直接导入的流程（列表页「导入流程」）：新闻列表采集、JSON 接口采集、价格监控通知、导出 CSV 报表、分页循环采集、动态渲染增量采集。初始化脚本另内置「爬取码云GVP」「抓取每日菜价」两个示例。
 
 ## 架构
 
@@ -168,6 +174,10 @@ docker compose down -v       # 停止并删除数据卷，下次启动会重新�
 Apache License 2.0
 
 ## FAQ
+
+**JS 动态页面抓不到数据？** 用浏览器渲染节点。真渲染需在 classpath 加入 `com.microsoft.playwright:playwright` 并执行 `playwright install chromium`，节点 render-driver 选 playwright（或全局 `gitlee.render.driver=playwright`）；未安装时自动回退 http 静态抓取并在日志提示，不执行 JS。
+
+**重复采集怎么避免？** 提取后接增量去重节点（skip 只放行新数据），落库用执行 SQL 的 upsert 类型并填主键列，冲突自动更新。
 
 **抓取失败怎么办？** 先看运行记录的失败原因；常见是目标站反爬——换请求头模板、加代理池、降低频率。
 

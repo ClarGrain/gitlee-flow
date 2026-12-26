@@ -1,0 +1,28 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title"><li class="layui-this">配置</li></ul>
+  <div class="layui-tab-content"><div class="layui-tab-item layui-show">
+    <form class="layui-form editor-form-node">
+      <div class="layui-form-item"><label class="layui-form-label">节点名称</label>
+        <div class="layui-input-block"><input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">循环变量</label>
+        <div class="layui-input-block"><input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">循环次数</label>
+        <div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount}}"></div></div>
+      <hr>
+      <div class="layui-form-item"><label class="layui-form-label">源数据</label>
+        <div class="layui-input-block" codemirror="dedup-source" placeholder="待去重的集合或单值，如 ${items}" data-value="{{=d.data.object['dedup-source']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">去重字段</label>
+        <div class="layui-input-block"><input type="text" name="dedup-key-field" placeholder="Map 字段名如 url/id，空=元素本身" autocomplete="off" class="layui-input" value="{{=d.data.object['dedup-key-field']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">隔离域</label>
+        <div class="layui-input-block"><input type="text" name="dedup-scope" placeholder="不同流程/品类隔离，默认流程名" autocomplete="off" class="layui-input" value="{{=d.data.object['dedup-scope']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">策略</label>
+        <div class="layui-input-block"><select name="dedup-strategy">
+          <option value="skip" {{d.data.object['dedup-strategy']=='skip'?'selected':''}}>skip 已采跳过（只放行新数据）</option>
+          <option value="update" {{d.data.object['dedup-strategy']=='update'?'selected':''}}>update 已采也放行（配合 upsert 更新）</option>
+        </select></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">目标变量</label>
+        <div class="layui-input-block"><input type="text" name="dedup-target" placeholder="默认 dedup-result" autocomplete="off" class="layui-input" value="{{=d.data.object['dedup-target']}}"></div></div>
+      <div class="gf-field-hint">去重记录存 sp_dedup_record；同时写 dedupNewCount / dedupSkipCount。</div>
+    </form>
+  </div></div>
+</div>

@@ -28,7 +28,7 @@ public class SchemaInitializer implements ApplicationRunner {
 	@Override
 	public void run(ApplicationArguments args) {
 		exec("create table if not exists sp_execution_record ("
-				+ "id varchar(32) not null, flow_id varchar(32), flow_name varchar(128), "
+				+ "id varchar(32) not null, flow_id varchar(64), flow_name varchar(128), "
 				+ "trigger_type varchar(16), status varchar(16), start_time datetime, end_time datetime, "
 				+ "duration_ms bigint, output_count int, error_message text, create_date datetime, "
 				+ "primary key (id))");
@@ -39,6 +39,12 @@ public class SchemaInitializer implements ApplicationRunner {
 		// 索引：MySQL 不支持 create index if not exists，重复创建会报错，忽略即可；H2 支持该语法
 		execQuiet("create index idx_exec_flow_time on sp_execution_record (flow_id, start_time)");
 		execQuiet("create index idx_exec_status_time on sp_execution_record (status, start_time)");
+		exec("create table if not exists sp_dedup_record ("
+				+ "id varchar(32) not null, scope varchar(128), key_hash varchar(64) not null, "
+				+ "key_value varchar(512), flow_id varchar(64), hit_count int default 1, "
+				+ "create_date datetime, update_date datetime, primary key (id))");
+		execQuiet("create unique index uk_dedup_key_hash on sp_dedup_record (key_hash)");
+		execQuiet("create index idx_dedup_scope on sp_dedup_record (scope)");
 		execQuiet("create index idx_proxy_enabled on sp_proxy (enabled)");
 	}
 

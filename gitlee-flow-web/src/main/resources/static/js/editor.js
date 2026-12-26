@@ -20,6 +20,8 @@ var GF_ICONS = {
 	jsonApi:    gfNodeIcon('#ccfbf1','#0d9488','<path d="M8 3H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1"/><path d="M16 3h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/>'),
 	transform:  gfNodeIcon('#ffedd5','#ea580c','<path d="M4 7h11"/><path d="m11 3 4 4-4 4"/><path d="M20 17H9"/><path d="m13 13-4 4 4 4"/>'),
 	webhook:    gfNodeIcon('#e0e7ff','#4f46e5','<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'),
+	render:     gfNodeIcon('#ffe4e6','#e11d48','<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20"/><circle cx="5.5" cy="6.5" r="0.5" fill="#e11d48"/><path d="m10 12 5 3-5 3z"/>'),
+	dedup:      gfNodeIcon('#fef9c3','#ca8a04','<path d="M12 3v3"/><path d="M12 18v3"/><path d="m5 8 4 4-4 4"/><path d="m19 8-4 4 4 4"/>'),
 	export:     gfNodeIcon('#dcfce7','#15803d','<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>')
 };
 function renderCodeMirror(){

@@ -41,6 +41,11 @@ public class ExecuteSQLExecutor implements ShapeExecutor,Grammerable{
 	
 	public static final String STATEMENT_DELETE = "delete";
 	
+	/** upsert：INSERT ... ON DUPLICATE KEY UPDATE，主键列由 upsert-key-columns 指定（逗号分隔），其余列自动更新 */
+	public static final String STATEMENT_UPSERT = "upsert";
+	
+	public static final String UPSERT_KEY_COLUMNS = "upsert-key-columns";
+	
 	@Autowired
 	private ExpressionEngine engine;
 
@@ -74,6 +79,16 @@ public class ExecuteSQLExecutor implements ShapeExecutor,Grammerable{
 					context.error("执行sql出错,异常信息:{}",e);
 					ExceptionUtils.wrapAndThrow(e);
 				}
+			}else if(STATEMENT_UPSERT.equals(statementType)){
+				try{
+					String upsertSql = buildUpsertSql(sql, node.getStringJsonValue(UPSERT_KEY_COLUMNS));
+					context.debug("执行upsert：{}",upsertSql);
+					variables.put("rs", template.update(upsertSql, params));
+				}catch(Exception e){
+					context.error("执行upsert出错,异常信息:{}",e);
+					variables.put("rs", -1);
+					ExceptionUtils.wrapAndThrow(e);
+				}
 			}else if(STATEMENT_UPDATE.equals(statementType) || STATEMENT_INSERT.equals(statementType) || STATEMENT_DELETE.equals(statementType)){
 				try{
 					variables.put("rs", template.update(sql, params));
@@ -86,6 +101,26 @@ public class ExecuteSQLExecutor implements ShapeExecutor,Grammerable{
 		}
 	}
 
+	/** INSERT INTO t(a,b,c) VALUES(?,?,?) + 主键 a -> ON DUPLICATE KEY UPDATE b=VALUES(b),c=VALUES(c)；已带该子句原样返回。 */
+	public static String buildUpsertSql(String insertSql, String keyColumns){
+		if(insertSql == null) throw new IllegalArgumentException("upsert SQL为空");
+		String sql = insertSql.trim();
+		if(sql.endsWith(";")) sql = sql.substring(0, sql.length()-1).trim();
+		if(sql.toLowerCase().contains("on duplicate key")) return sql;
+		java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?is)insert\\s+into\\s+[^\\(]+\\(([^)]+)\\)").matcher(sql);
+		if(!m.find()) throw new IllegalArgumentException("upsert需写明列清单，如 insert into t(id,name) values(#id#,#name#)");
+		java.util.Set<String> keys = new java.util.HashSet<>();
+		if(keyColumns != null) for(String k : keyColumns.split(",")) if(!k.trim().isEmpty()) keys.add(k.trim().replace("`","").toLowerCase());
+		java.util.List<String> updates = new java.util.ArrayList<>();
+		for(String col : m.group(1).split(",")){
+			String c = col.trim();
+			if(c.isEmpty() || keys.contains(c.replace("`","").toLowerCase())) continue;
+			updates.add(c + "=VALUES(" + c + ")");
+		}
+		if(updates.isEmpty()) return sql;
+		return sql + " ON DUPLICATE KEY UPDATE " + String.join(",", updates);
+	}
+	
 	@Override
 	public String supportShape() {
 		return "executeSql";

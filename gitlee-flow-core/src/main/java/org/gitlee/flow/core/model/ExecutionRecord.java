@@ -30,7 +30,7 @@ public class ExecutionRecord {
 	@Column(name = "id", length = 32)
 	private String id;
 
-	@Column(name = "flow_id", length = 32)
+	@Column(name = "flow_id", length = 64)
 	private String flowId;
 
 	@Column(name = "flow_name", length = 128)

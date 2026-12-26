@@ -34,7 +34,7 @@ CREATE TABLE `sp_datasource` (
 DROP TABLE IF EXISTS `sp_execution_record`;
 CREATE TABLE `sp_execution_record` (
   `id` varchar(32) NOT NULL,
-  `flow_id` varchar(32) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
   `flow_name` varchar(128) DEFAULT NULL,
   `trigger_type` varchar(16) DEFAULT NULL COMMENT 'SCHEDULED/MANUAL/REST/TEST',
   `status` varchar(16) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED',
@@ -63,4 +63,20 @@ CREATE TABLE `sp_proxy` (
   `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_proxy_enabled` (`enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 增量采集去重库（scope 隔离，key_hash 唯一）
+DROP TABLE IF EXISTS `sp_dedup_record`;
+CREATE TABLE `sp_dedup_record` (
+  `id` varchar(32) NOT NULL,
+  `scope` varchar(128) DEFAULT NULL,
+  `key_hash` varchar(64) NOT NULL,
+  `key_value` varchar(512) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `hit_count` int DEFAULT 1,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `update_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_dedup_key_hash` (`key_hash`),
+  KEY `idx_dedup_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

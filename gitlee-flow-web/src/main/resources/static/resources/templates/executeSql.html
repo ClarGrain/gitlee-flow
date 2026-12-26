@@ -29,8 +29,13 @@
     					<option value="insert" {{d.data.object.statementType == 'insert' ? 'selected':''}}>insert</option>
     					<option value="delete" {{d.data.object.statementType == 'delete' ? 'selected':''}}>delete</option>
     					<option value="update" {{d.data.object.statementType == 'update' ? 'selected':''}}>update</option>
+    					<option value="upsert" {{d.data.object.statementType == 'upsert' ? 'selected':''}}>upsert（主键冲突自动更新）</option>
     				</select>
     			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">upsert主键列</label>
+    			<div class="layui-input-block"><input type="text" name="upsert-key-columns" placeholder="upsert 时填主键列，逗号分隔，如 id" autocomplete="off" class="layui-input" value="{{=d.data.object['upsert-key-columns']}}"></div>
     		</div>
     		<div class="layui-form-item">
     			<label class="layui-form-label">SQL语句</label>

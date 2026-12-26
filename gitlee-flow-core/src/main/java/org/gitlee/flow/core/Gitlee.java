@@ -240,6 +240,30 @@ public class Gitlee {
 		}
 	}
 
+	/**
+	 * 节点级失败重试：节点属性 retry-count（额外重试次数，默认0，上限10）、
+	 * retry-interval-ms（间隔毫秒，默认1000，指数退避 x2，上限30s）。全部节点通用。
+	 */
+	private void executeWithRetry(ShapeExecutor executor, GitleeNode node, GitleeContext context, Map<String, Object> variables) {
+		int retryCount = Math.min(10, Math.max(0, NumberUtils.toInt(node.getStringJsonValue("retry-count"), 0)));
+		long interval = Math.max(0, NumberUtils.toLong(node.getStringJsonValue("retry-interval-ms"), 1000L));
+		RuntimeException last = null;
+		for (int attempt = 0; attempt <= retryCount; attempt++) {
+			try {
+				executor.execute(node, context, variables);
+				return;
+			} catch (RuntimeException e) {
+				last = e;
+				if (attempt >= retryCount) break;
+				long sleep = Math.min(30000L, interval * (1L << Math.min(attempt, 5)));
+				context.info("节点[{}]第{}次执行失败，{}ms 后重试（{}/{}）: {}",
+						node.getNodeName(), attempt + 1, sleep, attempt + 1, retryCount, describe(e));
+				try { Thread.sleep(sleep); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+			}
+		}
+		throw last;
+	}
+
 	private boolean executeCondition(GitleeNode fromNode, GitleeNode node, GitleeContext context, Map<String, Object> variables) {
 		if (fromNode != null) {
 			String condition = node.getCondition(fromNode.getNodeId());

@@ -1,0 +1,33 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title"><li class="layui-this">配置</li></ul>
+  <div class="layui-tab-content"><div class="layui-tab-item layui-show">
+    <form class="layui-form editor-form-node">
+      <div class="layui-form-item"><label class="layui-form-label">节点名称</label>
+        <div class="layui-input-block"><input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">循环变量</label>
+        <div class="layui-input-block"><input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">循环次数</label>
+        <div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount}}"></div></div>
+      <hr>
+      <div class="layui-form-item"><label class="layui-form-label">页面URL</label>
+        <div class="layui-input-block" codemirror="render-url" placeholder="JS 动态页面地址，如 ${url}" data-value="{{=d.data.object['render-url']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">渲染驱动</label>
+        <div class="layui-input-block"><select name="render-driver">
+          <option value="auto" {{d.data.object['render-driver']=='auto'?'selected':''}}>auto（有 Playwright 用真浏览器）</option>
+          <option value="playwright" {{d.data.object['render-driver']=='playwright'?'selected':''}}>playwright 真浏览器渲染</option>
+          <option value="http" {{d.data.object['render-driver']=='http'?'selected':''}}>http 静态抓取兜底</option>
+        </select><div class="gf-field-hint">真渲染需 classpath 加入 playwright 依赖并安装浏览器；未安装时自动回退 http 并在日志提示。</div></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">等待选择器</label>
+        <div class="layui-input-block"><input type="text" name="render-wait-selector" placeholder="等该 CSS 选择器出现再取 HTML，如 .item-list" autocomplete="off" class="layui-input" value="{{=d.data.object['render-wait-selector']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">等待超时ms</label>
+        <div class="layui-input-block"><input type="text" name="render-wait-timeout" placeholder="默认 15000" autocomplete="off" class="layui-input" value="{{=d.data.object['render-wait-timeout']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">滚动次数</label>
+        <div class="layui-input-block"><input type="text" name="render-scroll-times" placeholder="懒加载页面滚动到底次数，默认 0" autocomplete="off" class="layui-input" value="{{=d.data.object['render-scroll-times']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">失败重试</label>
+        <div class="layui-input-block"><input type="text" name="retry-count" placeholder="额外重试次数，默认 0" autocomplete="off" class="layui-input" value="{{=d.data.object['retry-count']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">重试间隔ms</label>
+        <div class="layui-input-block"><input type="text" name="retry-interval-ms" placeholder="默认 1000，指数退避" autocomplete="off" class="layui-input" value="{{=d.data.object['retry-interval-ms']}}"></div></div>
+      <div class="gf-field-hint">结果写入 resp 变量，与请求节点一致，后续提取表达式不用改。</div>
+    </form>
+  </div></div>
+</div>
