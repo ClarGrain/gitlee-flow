@@ -65,6 +65,23 @@
 		.gf-top-chip{display:inline-block;padding:1px 8px;border-radius:6px;background:var(--gf-hover);border:1px solid var(--gf-border-soft);
 			font-size:12px;line-height:20px;color:var(--gf-ink-2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 		.gf-top-chip b{color:var(--gf-muted);font-weight:600}
+	.gf-badge-partial{background:#fef3c7;color:#b45309}
+	.gf-obs-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+	.gf-obs-bar .gf-obs-label{font-size:12.5px;color:var(--gf-muted);font-weight:600}
+	.gf-cat-chip{border:1px solid var(--gf-border);background:#fff;border-radius:99px;padding:4px 12px;font-size:12.5px;cursor:pointer;color:var(--gf-ink-2)}
+	.gf-cat-chip.gf-on{background:#18181b;color:#fff;border-color:#18181b}
+	.gf-cat-chip b{font-variant-numeric:tabular-nums}
+	.gf-waterfall{margin-bottom:22px}
+	.gf-wf-row{display:flex;align-items:center;gap:10px;font-size:12.5px;margin:5px 0}
+	.gf-wf-name{flex:0 0 130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--gf-ink-2)}
+	.gf-wf-track{flex:1;height:14px;background:var(--gf-bg);border-radius:4px;position:relative}
+	.gf-wf-bar{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:#5e6ad2;min-width:3px}
+	.gf-wf-bar.gf-wf-failed{background:#dc2626}
+	.gf-wf-ms{flex:0 0 76px;text-align:right;color:var(--gf-muted);font-variant-numeric:tabular-nums}
+	.gf-snapshot-pre{background:#fafafa;border:1px solid var(--gf-border-soft);border-radius:8px;padding:10px 12px;
+		font-family:var(--gf-mono);font-size:11.5px;line-height:1.55;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto}
+	.gf-drawer-actions{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+	.gf-row-actions{display:flex;gap:6px;justify-content:flex-end}
 	</style>
 </head>
 <body>
@@ -78,6 +95,11 @@
 		<div class="gf-stat"><div class="gf-stat-label">成功率</div><div class="gf-stat-value" id="stat-success-rate">—</div><div class="gf-stat-hint">成功 / 已完成（成功+失败）</div></div>
 		<div class="gf-stat"><div class="gf-stat-label">失败次数</div><div class="gf-stat-value" id="stat-failed">—</div><div class="gf-stat-hint">下方表格中红色行即失败记录</div></div>
 		<div class="gf-stat"><div class="gf-stat-label">平均耗时</div><div class="gf-stat-value" id="stat-avg-duration">—</div><div class="gf-stat-hint">单次执行平均时长</div></div>
+	</div>
+	<div class="gf-obs-bar" id="gf-obs-bar">
+		<span class="gf-obs-label">失败归因（近 7 天，点击下钻）</span>
+		<span id="gf-cat-chips"><span class="gf-muted">加载中…</span></span>
+		<button class="layui-btn layui-btn-sm layui-btn-primary" id="gf-batch-resume" type="button" style="margin-left:auto">批量续跑可续跑记录</button>
 	</div>
 	<div class="gf-card">
 		<div class="gf-table-wrap"><table class="gf-history-table">
@@ -104,8 +126,11 @@
 </aside>
 <script>
 (function () {
-	var TRIGGER_LABELS = { SCHEDULED: '定时', MANUAL: '手动', REST: '接口调用', TEST: '编辑器测试' };
-	var STATUS_LABELS = { SUCCESS: '成功', FAILED: '失败', RUNNING: '运行中' };
+	var TRIGGER_LABELS = { SCHEDULED: '定时', MANUAL: '手动', REST: '接口调用', TEST: '编辑器测试', RESUME: '断点续跑' };
+	var STATUS_LABELS = { SUCCESS: '成功', FAILED: '失败', RUNNING: '运行中', PARTIALLY_SUCCEEDED: '部分成功' };
+	var CATEGORY_LABELS = { LOGIN_EXPIRED: '登录失效', BLOCKED_RATE_LIMIT: '被封/限流', SELECTOR_BROKEN: '选择器失效', NETWORK: '网络', OTHER: '其他' };
+	var categoryFilter = null;
+	var lastRows = [];
 
 	function esc(v) {
 		return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -129,12 +154,30 @@
 				setText('stat-success-rate', s.successRate == null ? '—' : (s.successRate * 100).toFixed(1) + '%');
 				setText('stat-failed', s.failed == null ? '—' : s.failed);
 				setText('stat-avg-duration', fmtDuration(s.avgDurationMs));
+			renderCategoryChips(s.byFailureCategory || []);
 			})
 			.catch(function () {
 				['stat-total', 'stat-success-rate', 'stat-failed', 'stat-avg-duration'].forEach(function (id) { setText(id, '—'); });
 			});
 	}
 
+	function renderCategoryChips(list) {
+		var el = document.getElementById('gf-cat-chips');
+		if (!list.length) { el.innerHTML = '<span class="gf-muted">暂无失败归因数据</span>'; return; }
+		el.innerHTML = list.map(function (item) {
+			var on = categoryFilter === item.category ? ' gf-on' : '';
+			return '<button type="button" class="gf-cat-chip' + on + '" data-category="' + esc(item.category) + '">'
+				+ esc(item.label || CATEGORY_LABELS[item.category] || item.category) + ' <b>' + esc(item.count) + '</b></button>';
+		}).join(' ');
+		el.querySelectorAll('.gf-cat-chip').forEach(function (chip) {
+			chip.onclick = function () {
+				var cat = chip.getAttribute('data-category');
+				categoryFilter = categoryFilter === cat ? null : cat;
+				renderCategoryChips(list);
+				renderRows(lastRows);
+			};
+		});
+	}
 	function loadList() {
 		var body = document.getElementById('history-body');
 		return fetch('/gitlee/executions?page=1&limit=20')
@@ -146,11 +189,26 @@
 					body.innerHTML = '<tr><td colspan="8"><div class="gf-empty gf-empty-sm"><div class="gf-empty-icon">◷</div><h3>暂无运行记录</h3><p>执行一次流程后，这里会出现记录。</p></div></td></tr>';
 					return;
 				}
-				rowsById = {};
-				rows.forEach(function (r) { if (r.id != null) rowsById[r.id] = r; });
-				body.innerHTML = rows.map(function (r) {
+				lastRows = rows;
+				renderRows(rows);
+			})
+			.catch(function (e) {
+				body.innerHTML = '<tr><td colspan="8" class="gf-error-text" style="text-align:center;padding:36px 10px">运行记录加载失败：' + esc(e.message) + '</td></tr>';
+				setText('history-total', '');
+			});
+	}
+	function renderRows(allRows) {
+		var body = document.getElementById('history-body');
+		var rows = categoryFilter ? allRows.filter(function (r) { return r.failureCategory === categoryFilter; }) : allRows;
+		rowsById = {};
+		allRows.forEach(function (r) { if (r.id != null) rowsById[r.id] = r; });
+		if (!rows.length) {
+			body.innerHTML = '<tr><td colspan="8"><div class="gf-empty gf-empty-sm"><h3>无匹配记录</h3><p>当前归因筛选下没有记录。</p></div></td></tr>';
+			return;
+		}
+		body.innerHTML = rows.map(function (r) {
 					var failed = r.status === 'FAILED';
-					var badgeCls = r.status === 'SUCCESS' ? 'gf-badge-success' : (failed ? 'gf-badge-failed' : 'gf-badge-running');
+					var badgeCls = r.status === 'SUCCESS' ? 'gf-badge-success' : (failed ? 'gf-badge-failed' : (r.status === 'PARTIALLY_SUCCEEDED' ? 'gf-badge-partial' : 'gf-badge-running'));
 					return '<tr class="gf-history-row' + (failed ? ' gf-row-failed' : '') + '" data-id="' + esc(r.id == null ? '' : r.id) + '" title="点击查看详情与数据质量">'
 						+ '<td><strong>' + esc(r.flowName || r.flowId || '未命名流程') + '</strong></td>'
 						+ '<td>' + esc(TRIGGER_LABELS[r.triggerType] || r.triggerType || '—') + '</td>'
@@ -158,15 +216,13 @@
 						+ '<td class="gf-muted">' + esc(r.startTime || '—') + '</td>'
 						+ '<td>' + esc(fmtDuration(r.durationMs)) + '</td>'
 						+ '<td>' + esc(r.outputCount == null ? '—' : r.outputCount) + '</td>'
-						+ '<td class="gf-error-text">' + esc(failed ? (r.errorMessage || '（无失败原因）') : '') + '</td>'
-						+ '<td style="text-align:right"><button type="button" class="layui-btn layui-btn-sm gf-detail-btn" data-id="' + esc(r.id == null ? '' : r.id) + '">详情</button></td>'
+						+ '<td class="gf-error-text">' + esc(failed || r.status === 'PARTIALLY_SUCCEEDED'
+						? ((r.failureCategory ? '【' + (CATEGORY_LABELS[r.failureCategory] || r.failureCategory) + '】' : '') + (r.errorMessage || '（无失败原因）')) : '') + '</td>'
+						+ '<td><div class="gf-row-actions">'
+					+ (r.hasCheckpoint ? '<button type="button" class="layui-btn layui-btn-sm gf-resume-btn" data-id="' + esc(r.id) + '">续跑</button>' : '')
+					+ '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary gf-detail-btn" data-id="' + esc(r.id == null ? '' : r.id) + '">详情</button></div></td>'
 						+ '</tr>';
-				}).join('');
-			})
-			.catch(function (e) {
-				body.innerHTML = '<tr><td colspan="8" class="gf-error-text" style="text-align:center;padding:36px 10px">运行记录加载失败：' + esc(e.message) + '</td></tr>';
-				setText('history-total', '');
-			});
+		}).join('');
 	}
 
 
@@ -216,10 +272,25 @@
 			+ '</tbody></table>';
 		return html;
 	}
+	function waterfallHtml(raw) {
+		var timings = null;
+		if (raw) { try { timings = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (e) { } }
+		if (!timings || !timings.length) return '';
+		var max = Math.max.apply(null, timings.map(function (t) { return t.durationMs || 0; }).concat([1]));
+		return '<div class="gf-waterfall"><div class="gf-quality-head"><h3>节点耗时瀑布</h3><span>'
+			+ timings.length + ' 次节点执行</span></div>'
+			+ timings.slice(0, 50).map(function (t) {
+				var pct = Math.max(1, Math.round((t.durationMs || 0) * 100 / max));
+				return '<div class="gf-wf-row"><span class="gf-wf-name" title="' + esc(t.nodeName || t.nodeId) + '">'
+					+ esc(t.nodeName || t.nodeId) + '</span><span class="gf-wf-track"><span class="gf-wf-bar'
+					+ (t.status === 'FAILED' ? ' gf-wf-failed' : '') + '" style="width:' + pct + '%"></span></span>'
+					+ '<span class="gf-wf-ms">' + esc(fmtDuration(t.durationMs)) + '</span></div>';
+			}).join('') + '</div>';
+	}
 	function detailHtml(row, detail, qualityState) {
 		var d = detail || row;
 		var status = d.status || row.status;
-		var badgeCls = status === 'SUCCESS' ? 'gf-badge-success' : (status === 'FAILED' ? 'gf-badge-failed' : 'gf-badge-running');
+		var badgeCls = status === 'SUCCESS' ? 'gf-badge-success' : (status === 'FAILED' ? 'gf-badge-failed' : (status === 'PARTIALLY_SUCCEEDED' ? 'gf-badge-partial' : 'gf-badge-running'));
 		var items = [
 			['状态', '<span class="gf-badge ' + badgeCls + '">' + esc(STATUS_LABELS[status] || status || '—') + '</span>'],
 			['触发方式', esc(TRIGGER_LABELS[d.triggerType || row.triggerType] || d.triggerType || row.triggerType || '—')],
@@ -232,8 +303,30 @@
 			return '<div class="gf-detail-item"><label>' + it[0] + '</label><div>' + it[1] + '</div></div>';
 		}).join('') + '</div>';
 		var error = d.errorMessage || row.errorMessage;
-		if (status === 'FAILED' && error) {
-			html += '<div class="gf-detail-error"><b>失败原因：</b>' + esc(error) + '</div>';
+		if ((status === 'FAILED' || status === 'PARTIALLY_SUCCEEDED') && error) {
+			var cat = d.failureCategory || row.failureCategory;
+			html += '<div class="gf-detail-error"><b>失败归因：'
+				+ esc(cat ? (CATEGORY_LABELS[cat] || cat) : '其他') + '</b><br>' + esc(error) + '</div>';
+		}
+		// 数据出口 + 续跑入口
+		var rid = d.id || row.id;
+		if (rid) {
+			html += '<div class="gf-drawer-actions">'
+				+ ((d.hasCheckpoint || row.hasCheckpoint)
+					? '<button type="button" class="layui-btn layui-btn-sm gf-resume-btn" data-id="' + esc(rid) + '">断点续跑</button>'
+						+ '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary gf-resume-queue-btn" data-id="' + esc(rid) + '">重跑失败队列</button>'
+						+ '<button type="button" class="layui-btn layui-btn-sm layui-btn-primary gf-resume-restart-btn" data-id="' + esc(rid) + '">从头重跑</button>'
+					: '')
+				+ '<a class="layui-btn layui-btn-sm layui-btn-primary" href="/gitlee/executions/' + encodeURIComponent(rid) + '/outputs.csv">下载 CSV</a>'
+				+ '<a class="layui-btn layui-btn-sm layui-btn-primary" href="/gitlee/executions/' + encodeURIComponent(rid) + '/outputs.jsonl">下载 JSONL</a>'
+				+ '<a class="layui-btn layui-btn-sm layui-btn-primary" target="_blank" href="/gitlee/executions/' + encodeURIComponent(rid) + '/outputs?limit=100">输出 JSON</a>'
+				+ '</div>';
+		}
+		html += waterfallHtml(d.nodeTimingsJson || row.nodeTimingsJson);
+		var snapshot = d.snapshotHtml || row.snapshotHtml;
+		if (snapshot) {
+			html += '<div class="gf-quality-head"><h3>失败页面快照</h3><span>resp HTML 截断</span></div>'
+				+ '<pre class="gf-snapshot-pre">' + esc(snapshot) + '</pre><div style="height:22px"></div>';
 		}
 		if (qualityState === 'loading') {
 			html += '<div class="gf-quality-head"><h3>数据质量</h3></div><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div>';
@@ -274,7 +367,48 @@
 		document.getElementById('gf-drawer').setAttribute('aria-hidden', 'true');
 		document.getElementById('gf-drawer-shade').classList.remove('gf-open');
 	}
+	function resumeExecution(id, mode, btn) {
+		if (btn) { btn.disabled = true; btn.textContent = '续跑中…'; }
+		return fetch('/gitlee/executions/' + encodeURIComponent(id) + '/resume', {
+			method: 'POST', headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ mode: mode || 'from_failure' })
+		}).then(function (r) { return r.json(); }).then(function (bean) {
+			if (bean && bean.code === 1 && bean.data) {
+				alert('续跑完成：' + (bean.data.success ? '成功' : '仍有失败')
+					+ '，输出 ' + (bean.data.outputCount || 0) + ' 行，新记录 ' + (bean.data.executionId || ''));
+			} else {
+				alert('续跑失败：' + ((bean && bean.message) || '未知错误'));
+			}
+			load();
+		}).catch(function (e) { alert('续跑请求失败：' + e.message); })
+		.finally(function () { if (btn) { btn.disabled = false; btn.textContent = '续跑'; } });
+	}
+	document.addEventListener('click', function (e) {
+		var resumeBtn = e.target.closest ? e.target.closest('.gf-resume-btn') : null;
+		if (resumeBtn) { e.stopPropagation(); resumeExecution(resumeBtn.getAttribute('data-id'), 'from_failure', resumeBtn); return; }
+		var queueBtn = e.target.closest ? e.target.closest('.gf-resume-queue-btn') : null;
+		if (queueBtn) { e.stopPropagation(); resumeExecution(queueBtn.getAttribute('data-id'), 'retry_failed_queue', queueBtn); return; }
+		var restartBtn = e.target.closest ? e.target.closest('.gf-resume-restart-btn') : null;
+		if (restartBtn) { e.stopPropagation(); resumeExecution(restartBtn.getAttribute('data-id'), 'restart', restartBtn); return; }
+	});
+	document.getElementById('gf-batch-resume').addEventListener('click', function () {
+		var targets = lastRows.filter(function (r) { return r.hasCheckpoint; });
+		if (!targets.length) { alert('当前列表没有可续跑记录'); return; }
+		if (!confirm('批量续跑 ' + targets.length + ' 条可续跑记录（逐条执行）？')) return;
+		var btn = this; btn.disabled = true;
+		var chain = Promise.resolve();
+		targets.forEach(function (r) {
+			chain = chain.then(function () {
+				return fetch('/gitlee/executions/' + encodeURIComponent(r.id) + '/resume', {
+					method: 'POST', headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ mode: 'from_failure' })
+				}).then(function (resp) { return resp.json(); }).catch(function () { return null; });
+			});
+		});
+		chain.then(function () { btn.disabled = false; alert('批量续跑完成'); load(); });
+	});
 	document.getElementById('history-body').addEventListener('click', function (e) {
+		if (e.target.closest && e.target.closest('button')) return;
 		var tr = e.target.closest ? e.target.closest('tr.gf-history-row') : null;
 		if (!tr) return;
 		openDetail(rowsById[tr.getAttribute('data-id')]);

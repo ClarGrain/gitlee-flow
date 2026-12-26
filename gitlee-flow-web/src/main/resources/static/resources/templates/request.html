@@ -84,6 +84,9 @@
 				</select>
 			</div>
 		</div>
+		<div class="layui-form-item"><label class="layui-form-label">登录凭据</label><div class="layui-input-block"><input type="text" name="credential" placeholder="凭据库名称（登录态与限速页维护），留空跟随全局" autocomplete="off" class="layui-input" value="{{=d.data.object['credential'] || ''}}"></div></div>
+		<div class="layui-form-item"><label class="layui-form-label">限速QPS</label><div class="layui-input-block"><input type="text" name="rate-qps" placeholder="节点级限速，如 0.5；留空用域名配置/默认1req/s" autocomplete="off" class="layui-input" value="{{=d.data.object['rate-qps'] || ''}}"></div></div>
+		<div class="layui-form-item"><label class="layui-form-label">robots提示</label><div class="layui-input-block"><select name="robots-check"><option value="" {{!d.data.object['robots-check'] ? 'selected':''}}>不检查</option><option value="1" {{d.data.object['robots-check'] == '1' ? 'selected':''}}>请求前检查并提示（不拦截）</option></select></div></div>
     		<div class="layui-form-item">
     			<label class="layui-form-label">请求方法</label>
     			<div class="layui-input-block">

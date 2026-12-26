@@ -43,6 +43,9 @@ public class GitleeFlowService {
 	
 	@Autowired(required = false)
 	private FlowVersionService flowVersionService;
+
+	@Autowired(required = false)
+	private FlowTransferService flowTransferService;
 	
 	@PostConstruct
 	private void initJobs(){
@@ -114,10 +117,14 @@ public class GitleeFlowService {
 		return repository.save(copy);
 	}
 
-	/** 导出流程为 JSON 结构（name/cron/xml），可经 import 还原 */
+	/** 导出流程 JSON（schemaVersion=2，只带 credentialRef，敏感明文清洗），可经 import 还原 */
 	public Map<String, Object> exportFlow(String id){
 		GitleeFlow flow = requireFlow(id);
+		if(flowTransferService != null){
+			return flowTransferService.exportData(flow.getName(), flow.getCron(), flow.getXml());
+		}
 		Map<String, Object> data = new LinkedHashMap<>();
+		data.put("schemaVersion", 2);
 		data.put("name", flow.getName());
 		data.put("cron", flow.getCron());
 		data.put("xml", flow.getXml());

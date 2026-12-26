@@ -115,6 +115,14 @@ public class GitleeFlowController {
 		if(data == null){
 			throw new IllegalArgumentException("导入内容不能为空");
 		}
+		Object sv = data.get("schemaVersion");
+		if(sv != null){
+			int version;
+			try{ version = Integer.parseInt(String.valueOf(sv).split("\\.")[0]); }catch(Exception e){ version = 1; }
+			if(version > 2){
+				throw new IllegalArgumentException("schemaVersion=" + version + " 高于当前支持的 2，请升级系统后再导入");
+			}
+		}
 		return gitleeFlowService.importFlow(
 				data.get("name") == null ? null : data.get("name").toString(),
 				data.get("cron") == null ? null : data.get("cron").toString(),

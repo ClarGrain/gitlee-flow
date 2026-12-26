@@ -7,6 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 /**
  * 流程执行历史记录：每次执行（定时/手动/REST/编辑器测试）落一行。
@@ -20,11 +21,13 @@ public class ExecutionRecord {
 	public static final String STATUS_RUNNING = "RUNNING";
 	public static final String STATUS_SUCCESS = "SUCCESS";
 	public static final String STATUS_FAILED = "FAILED";
+	public static final String STATUS_PARTIALLY_SUCCEEDED = "PARTIALLY_SUCCEEDED";
 
 	public static final String TRIGGER_SCHEDULED = "SCHEDULED";
 	public static final String TRIGGER_MANUAL = "MANUAL";
 	public static final String TRIGGER_REST = "REST";
 	public static final String TRIGGER_TEST = "TEST";
+	public static final String TRIGGER_RESUME = "RESUME";
 
 	@Id
 	@Column(name = "id", length = 32)
@@ -63,8 +66,26 @@ public class ExecutionRecord {
 	@Column(name = "quality_json")
 	private String qualityJson;
 
+	/** 失败归因分类（FailureClassifier），成功时为空 */
+	@Column(name = "failure_category", length = 32)
+	private String failureCategory;
+
+	/** 失败页面快照（resp HTML 截断），无响应时为空 */
+	@Lob
+	@Column(name = "snapshot_html")
+	private String snapshotHtml;
+
+	/** 节点耗时瀑布 JSON：[{nodeId,nodeName,durationMs,status}]（上限500条） */
+	@Lob
+	@Column(name = "node_timings_json")
+	private String nodeTimingsJson;
+
 	@Column(name = "create_date")
 	private Date createDate;
+
+	/** 是否有可续跑 checkpoint（列表查询时填充，不落库） */
+	@Transient
+	private boolean hasCheckpoint;
 
 	public String getId() { return id; }
 	public void setId(String id) { this.id = id; }
@@ -88,6 +109,14 @@ public class ExecutionRecord {
 	public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
 	public String getQualityJson() { return qualityJson; }
 	public void setQualityJson(String qualityJson) { this.qualityJson = qualityJson; }
+	public String getFailureCategory() { return failureCategory; }
+	public void setFailureCategory(String failureCategory) { this.failureCategory = failureCategory; }
+	public String getSnapshotHtml() { return snapshotHtml; }
+	public void setSnapshotHtml(String snapshotHtml) { this.snapshotHtml = snapshotHtml; }
+	public boolean isHasCheckpoint() { return hasCheckpoint; }
+	public void setHasCheckpoint(boolean hasCheckpoint) { this.hasCheckpoint = hasCheckpoint; }
+	public String getNodeTimingsJson() { return nodeTimingsJson; }
+	public void setNodeTimingsJson(String nodeTimingsJson) { this.nodeTimingsJson = nodeTimingsJson; }
 	public Date getCreateDate() { return createDate; }
 	public void setCreateDate(Date createDate) { this.createDate = createDate; }
 }

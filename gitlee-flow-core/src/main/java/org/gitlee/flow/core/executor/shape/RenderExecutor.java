@@ -18,6 +18,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class RenderExecutor implements ShapeExecutor, Grammerable {
     private final ExpressionEngine engine; private final RenderService renderService;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    private HttpNodeSupport support;
     public RenderExecutor(ExpressionEngine engine, RenderService renderService){
         this.engine=engine; this.renderService=renderService;
     }
@@ -38,8 +40,16 @@ public class RenderExecutor implements ShapeExecutor, Grammerable {
         o.settleMs=NumberUtils.toLong(node.getStringJsonValue("render-settle"),0L);
         o.scrollTimes=NumberUtils.toInt(node.getStringJsonValue("render-scroll-times"),0);
         o.userAgent=node.getStringJsonValue("render-user-agent");
-        try{
+        String credentialRef=null;
+        if(support!=null){ // 登录态凭据（与请求节点一致）
+            credentialRef=node.getStringJsonValue("credential");
+            if(StringUtils.isBlank(credentialRef)&&context.getRootNode()!=null)
+                credentialRef=context.getRootNode().getStringJsonValue("credential");
+            o.headers.putAll(support.credentialHeaders(node,context,variables));
+        }
+        try(AutoCloseable permit=support==null?()->{}:support.acquirePermit(o.url,node,context)){
             RenderResult r=renderService.render(o);
+            if(support!=null) support.afterResponse(o.url,r.statusCode,r.headers,credentialRef,node,context,r.html,r.finalUrl);
             variables.put("resp",new RenderedResponse(r));
             variables.put("renderDriver",r.driver);
             context.debug("渲染 {} 完成，驱动={}，状态={}，html长度={}",o.url,r.driver,r.statusCode,r.html.length());

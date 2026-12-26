@@ -36,14 +36,17 @@ CREATE TABLE `sp_execution_record` (
   `id` varchar(32) NOT NULL,
   `flow_id` varchar(64) DEFAULT NULL,
   `flow_name` varchar(128) DEFAULT NULL,
-  `trigger_type` varchar(16) DEFAULT NULL COMMENT 'SCHEDULED/MANUAL/REST/TEST',
-  `status` varchar(16) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED',
+  `trigger_type` varchar(16) DEFAULT NULL COMMENT 'SCHEDULED/MANUAL/REST/TEST/RESUME',
+  `status` varchar(16) DEFAULT NULL COMMENT 'RUNNING/SUCCESS/FAILED/PARTIALLY_SUCCEEDED',
   `start_time` datetime DEFAULT NULL,
   `end_time` datetime DEFAULT NULL,
   `duration_ms` bigint DEFAULT NULL,
   `output_count` int DEFAULT NULL,
   `error_message` text,
   `quality_json` longtext COMMENT '输出数据质量报告JSON',
+  `failure_category` varchar(32) DEFAULT NULL COMMENT '失败归因分类',
+  `snapshot_html` longtext COMMENT '失败页面快照',
+  `node_timings_json` longtext COMMENT '节点耗时瀑布JSON',
   `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_exec_flow_time` (`flow_id`, `start_time`),
@@ -160,4 +163,84 @@ CREATE TABLE `sp_alert_record` (
   PRIMARY KEY (`id`),
   KEY `idx_alert_record_status_time` (`status`, `create_date`),
   KEY `idx_alert_record_rule_flow_time` (`rule_id`, `flow_id`, `create_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 断点续爬 checkpoint（失败/停止时保存快照，续跑租约防双跑）
+DROP TABLE IF EXISTS `sp_execution_checkpoint`;
+CREATE TABLE `sp_execution_checkpoint` (
+  `id` varchar(32) NOT NULL,
+  `execution_id` varchar(32) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `flow_name` varchar(128) DEFAULT NULL,
+  `flow_xml` longtext,
+  `status` varchar(16) DEFAULT NULL COMMENT 'READY/CONSUMED',
+  `failed_node_id` varchar(64) DEFAULT NULL,
+  `failed_node_name` varchar(128) DEFAULT NULL,
+  `variables_json` longtext,
+  `completed_nodes_json` longtext,
+  `loop_progress_json` longtext,
+  `cursor_json` longtext COMMENT '游标(循环进度)',
+  `success_count` int DEFAULT NULL,
+  `failure_count` int DEFAULT NULL,
+  `failed_queue_json` longtext,
+  `lease_owner` varchar(64) DEFAULT NULL,
+  `lease_until` datetime DEFAULT NULL,
+  `error_message` text,
+  `failure_category` varchar(32) DEFAULT NULL,
+  `status_code` int DEFAULT NULL,
+  `snapshot_html` longtext,
+  `resumed_execution_id` varchar(32) DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `update_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_checkpoint_execution` (`execution_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 执行输出落库（数据出口：JSON/CSV/JSONL 查询，写入幂等键唯一）
+DROP TABLE IF EXISTS `sp_execution_output`;
+CREATE TABLE `sp_execution_output` (
+  `id` varchar(32) NOT NULL,
+  `execution_id` varchar(32) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `node_id` varchar(64) DEFAULT NULL,
+  `node_name` varchar(128) DEFAULT NULL,
+  `row_index` int DEFAULT NULL,
+  `data_json` longtext,
+  `idempotency_key` varchar(96) DEFAULT NULL COMMENT 'executionId:rowIndex',
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_output_idempotency` (`idempotency_key`),
+  KEY `idx_output_execution` (`execution_id`,`row_index`),
+  KEY `idx_output_flow_time` (`flow_id`,`create_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 只读 API Key（只存 SHA-256 哈希，可禁用/轮换/限速）
+DROP TABLE IF EXISTS `sp_api_key`;
+CREATE TABLE `sp_api_key` (
+  `id` varchar(32) NOT NULL,
+  `name` varchar(128) DEFAULT NULL,
+  `key_hash` varchar(64) DEFAULT NULL,
+  `enabled` char(1) DEFAULT '1',
+  `rate_limit_per_min` int DEFAULT 60,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `last_used_date` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_api_key_hash` (`key_hash`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 异步导出任务（签名链接过期下载）
+DROP TABLE IF EXISTS `sp_export_task`;
+CREATE TABLE `sp_export_task` (
+  `id` varchar(32) NOT NULL,
+  `execution_id` varchar(32) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `format` varchar(16) DEFAULT NULL COMMENT 'csv/json/jsonl',
+  `status` varchar(16) DEFAULT NULL COMMENT 'PENDING/RUNNING/DONE/FAILED',
+  `content` longtext,
+  `row_count` int DEFAULT NULL,
+  `error_message` varchar(512) DEFAULT NULL,
+  `expires_at` datetime DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `update_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

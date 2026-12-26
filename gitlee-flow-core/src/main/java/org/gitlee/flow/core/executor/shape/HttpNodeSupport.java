@@ -37,9 +37,23 @@ public class HttpNodeSupport {
 	public static final String PARAMETER_NAME = "parameter-name";
 	public static final String PARAMETER_VALUE = "parameter-value";
 	public static final String SLEEP = "sleep";
+	/** 登录态凭据引用（凭据 id 或名称，见凭据库；root 同名属性为默认值） */
+	public static final String CREDENTIAL = "credential";
+	/** 节点级限速间隔 ms / QPS（与域名限速配置取更严格者） */
+	public static final String RATE_INTERVAL_MS = "rate-interval-ms";
+	public static final String RATE_QPS = "rate-qps";
+	/** =1 时请求前检查 robots.txt 并在日志提示（不拦截） */
+	public static final String ROBOTS_CHECK = "robots-check";
 
 	private final ExpressionEngine engine;
 	private final ProxyPoolService proxyPoolService;
+
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.gitlee.flow.core.service.CredentialService credentialService;
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.gitlee.flow.core.service.DomainRateLimitService rateLimitService;
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private org.gitlee.flow.core.service.RobotsService robotsService;
 
 	public HttpNodeSupport(ExpressionEngine engine, ProxyPoolService proxyPoolService) {
 		this.engine = engine;
@@ -174,6 +188,154 @@ public class HttpNodeSupport {
 		entry = proxyPoolService.pickGlobal(strategy);
 		if (entry != null) {
 			setProxy(request, entry, context, "全局代理池(DB/配置)");
+		}
+	}
+
+	/** 套用登录态凭据（节点 credential > root credential）；凭据不存在/禁用/过期抛错。返回所用凭据引用或 null。 */
+	public String applyCredential(HttpRequest request, GitleeNode node, GitleeContext context,
+			Map<String, Object> variables) {
+		String ref = credentialRef(node, context, variables);
+		if (StringUtils.isBlank(ref)) {
+			return null;
+		}
+		if (credentialService == null) {
+			throw new IllegalStateException("凭据库服务不可用，无法解析 credential=" + ref);
+		}
+		Map<String, String> headers = credentialService.resolveHeaders(ref);
+		headers.forEach(request::header);
+		context.debug("套用登录凭据: {}（{} 个请求头，内容不入日志）", ref, headers.size());
+		return ref;
+	}
+
+	/** 解析凭据引用并返回请求头（渲染节点用）；无引用返回空 Map。 */
+	public Map<String, String> credentialHeaders(GitleeNode node, GitleeContext context,
+			Map<String, Object> variables) {
+		String ref = credentialRef(node, context, variables);
+		if (StringUtils.isBlank(ref)) {
+			return Map.of();
+		}
+		if (credentialService == null) {
+			throw new IllegalStateException("凭据库服务不可用，无法解析 credential=" + ref);
+		}
+		context.debug("套用登录凭据: {}（内容不入日志）", ref);
+		return credentialService.resolveHeaders(ref);
+	}
+
+	private String credentialRef(GitleeNode node, GitleeContext context, Map<String, Object> variables) {
+		String ref = evalText(node.getStringJsonValue(CREDENTIAL), context, variables);
+		if (StringUtils.isBlank(ref) && context.getRootNode() != null) {
+			ref = evalText(context.getRootNode().getStringJsonValue(CREDENTIAL), context, variables);
+		}
+		return StringUtils.trimToNull(ref);
+	}
+
+	/** 按域名限速等待（域名配置 + 节点 rate-interval-ms/rate-qps 取更严格者）；返回等待 ms。 */
+	public long awaitRateLimit(String url, GitleeNode node, GitleeContext context) {
+		if (rateLimitService == null || StringUtils.isBlank(url)) {
+			return 0;
+		}
+		long override = nodeRateOverrideMs(node);
+		if (override <= 0 && context.getRootNode() != null) {
+			override = nodeRateOverrideMs(context.getRootNode());
+		}
+		long waited = rateLimitService.acquire(url, override);
+		if (waited > 0) {
+			context.debug("域名限速等待 {}ms: {}", waited, url);
+		}
+		return waited;
+	}
+
+	/**
+	 * 请求许可（合规三件套）：总量上限计数 + 单域名并发(默认2) + 限速/429退避等待。
+	 * 调用方 try-with-resources 包住实际请求，close 释放并发名额。
+	 */
+	public AutoCloseable acquirePermit(String url, GitleeNode node, GitleeContext context) {
+		String maxReq = node.getStringJsonValue("max-requests");
+		if (StringUtils.isBlank(maxReq) && context.getRootNode() != null) {
+			maxReq = context.getRootNode().getStringJsonValue("max-requests");
+		}
+		if (StringUtils.isNotBlank(maxReq)) {
+			context.setMaxRequests(NumberUtils.toInt(maxReq, context.getMaxRequests()));
+		}
+		context.incrementRequestCount();
+		robotsHint(url, node, context);
+		if (rateLimitService == null) {
+			return () -> {};
+		}
+		long override = nodeRateOverrideMs(node);
+		if (override <= 0 && context.getRootNode() != null) {
+			override = nodeRateOverrideMs(context.getRootNode());
+		}
+		return rateLimitService.acquirePermit(url, override);
+	}
+
+	/**
+	 * 响应后处理：429 降速退避；被动 auth 判定（用了凭据或 auth-check=1 时）命中则告警并抛错停流程。
+	 */
+	public void afterResponse(String url, int status, Map<String, String> headers, String credentialRef,
+			GitleeNode node, GitleeContext context, String body, String finalUrl) {
+		if (rateLimitService != null) {
+			if (status == 429) {
+				Long retryAfter = null;
+				if (headers != null) {
+					for (Map.Entry<String, String> e : headers.entrySet()) {
+						if ("retry-after".equalsIgnoreCase(e.getKey())) {
+							retryAfter = NumberUtils.toLong(e.getValue(), 0L);
+							if (retryAfter <= 0) retryAfter = null;
+						}
+					}
+				}
+				rateLimitService.onTooManyRequests(url, retryAfter);
+				context.info("目标站返回 429，已对该域名降速退避: {}", url);
+			} else if (status >= 200 && status < 400) {
+				rateLimitService.onSuccess(url);
+			}
+		}
+		String flag = node.getStringJsonValue("auth-check");
+		if (StringUtils.isBlank(flag) && context.getRootNode() != null) {
+			flag = context.getRootNode().getStringJsonValue("auth-check");
+		}
+		if (credentialService != null && (StringUtils.isNotBlank(credentialRef) || "1".equals(flag))) {
+			String reason = org.gitlee.flow.core.service.CredentialService.detectAuthFailure(status, body, finalUrl);
+			if (reason != null) {
+				String name = StringUtils.defaultIfBlank(credentialRef, "(未引用凭据)");
+				credentialService.recordAuthAlert(name,
+						"登录态失效（被动检测）: 凭据 " + name + "，" + reason + "，URL=" + url, "CRITICAL");
+				throw new IllegalStateException("登录态失效，已停止流程并告警: " + reason + "（凭据 " + name + "）");
+			}
+		}
+	}
+
+	private long nodeRateOverrideMs(GitleeNode node) {
+		long ms = NumberUtils.toLong(node.getStringJsonValue(RATE_INTERVAL_MS), 0L);
+		double qps = NumberUtils.toDouble(node.getStringJsonValue(RATE_QPS), 0d);
+		if (qps > 0) {
+			ms = Math.max(ms, (long) Math.ceil(1000.0 / qps));
+		}
+		return Math.max(0, ms);
+	}
+
+	/** robots.txt 提示（节点/root robots-check=1 时）：只提示不拦截。 */
+	public void robotsHint(String url, GitleeNode node, GitleeContext context) {
+		if (robotsService == null || StringUtils.isBlank(url)) {
+			return;
+		}
+		String flag = node.getStringJsonValue(ROBOTS_CHECK);
+		if (StringUtils.isBlank(flag) && context.getRootNode() != null) {
+			flag = context.getRootNode().getStringJsonValue(ROBOTS_CHECK);
+		}
+		if (!"1".equals(flag)) {
+			return;
+		}
+		try {
+			Map<String, Object> r = robotsService.check(url, "*");
+			if (Boolean.FALSE.equals(r.get("allowed"))) {
+				context.info("robots.txt 提示：{} 禁止抓取（{}），按配置仅提示不拦截", url, r.get("matchedRule"));
+			} else {
+				context.debug("robots.txt 允许抓取: {}", url);
+			}
+		} catch (Exception e) {
+			context.debug("robots.txt 检查失败（不拦截）: {}", e.getMessage());
 		}
 	}
 

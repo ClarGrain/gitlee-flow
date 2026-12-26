@@ -27,13 +27,21 @@
 | 函数库文档 | 站内函数库页，按分组搜索，含说明与示例 |
 | 定时调度 | Quartz Cron，启停、最近触发时间预览、执行次数统计 |
 | 运行记录 | 每次执行落库：触发方式、状态、耗时、输出行数、失败原因、成功率；详情含数据质量报告 |
-| 流程管理 | 搜索/状态筛选、复制、JSON 导入导出、示例模板库（docs/templates） |
+| 流程管理 | 搜索/状态筛选、复制、JSON 导入导出、示例模板库 9 个（docs/templates，站内 templates.html 一键导入） |
 | 数据源 | 多数据源管理，结果可执行 SQL 落库 |
 | 版本管理 | 每次保存自动留版，版本列表/对比摘要/一键回滚（回滚也留版） |
 | 多用户权限 | 登录 + admin/editor/viewer 三角色，PBKDF2 密码哈希，操作审计日志 |
 | 告警中心 | 失败率阈值/连续失败规则，告警记录确认，Webhook 通知，冷却防重复；页面 alerts.html，API /alerts/* |
 | 数据质量报告 | 执行后自动统计行数/字段数/重复率/空值率/字段分布 top 值，运行记录详情查看 |
 | 实时进度 | 测试运行节点高亮，变量实时查看（WebSocket nodeStart/nodeEnd/nodeError 事件） |
+| 单节点调试 | 编辑器选中单个节点单独试跑，只看该节点输入/输出变量，不必整流程重跑，改选择器/表达式后快速验证 |
+| Checkpoint 断点续跑 | 长流程执行中保存检查点（已完成节点与变量快照），失败/中断后从检查点续跑，不重复抓取已完成部分 |
+| 数据出口 API | 流程结构化输出可开启数据出口，外部系统通过 API 拉取最新结果（令牌鉴权），不必等文件导出/落库 |
+| 选择器测试 | 编辑器内对目标页面/HTML 即时测试 CSS/XPath 选择器，显示匹配数与命中预览，保存前先验证（POST /gitlee/selector/test） |
+| 登录态管理 | 凭据/登录会话加密保存、脱敏列表、到期提醒并落告警中心（credentials.html，API /gitlee/credentials*）；失效时健康检查 0 匹配告警提示重新登录 |
+| 参数化试跑 | 流程变量可作参数（如 keyword/page），试跑时传参覆盖默认值并可限量/异步，同一流程多组参数验证，不改流程定义（POST /gitlee/run-params） |
+| 限速与 robots | 按域名限速（QPS/间隔，/gitlee/rate-limits*）；robots.txt 检查提示（GET /gitlee/robots/check，不拦截由人工判断）；代理池健康检查（/gitlee/proxies/health*） |
+| 选择器健康检查 | 定时/手动检查各流程选择器匹配数，与历史基线对比，0 匹配/骤降进告警中心待人工确认（不自动改流程）；页面 selector-health.html，API /selector-health/*，历史落 sp_selector_health_record |
 | 移动监控 | mobile.html：状态/告警/启停，自动刷新，手机上随时盯流程 |
 | 插件机制 | ServiceLoader 加载 FunctionExecutor/ShapeExecutor/FunctionExtension，META-INF/services 注册，GET /gitlee/plugins 查看 |
 | 性能配置 | gitlee.execution.max-threads 执行线程数、Druid 连接池参数、流式输出 |
@@ -57,11 +65,13 @@
 | 浏览器渲染 | JS 动态页抓取 | render-url / render-driver / render-wait-selector / render-scroll-times |
 | 增量去重 | 只放行新数据 | dedup-source / dedup-key-field / dedup-scope / dedup-strategy |
 
+
+节点通用能力（本轮新增）：请求/渲染节点可复用**登录态**会话并设置**限速/robots** 策略；含选择器的节点可在编辑器用**选择器测试**即时看匹配数；任意节点可**单节点调试**；长流程开启 **checkpoint** 后失败可断点续跑；流程变量支持**参数化试跑**传参覆盖；输出节点结果可开启**数据出口 API** 供外部系统拉取。选择器长期有效性由**选择器健康检查**定时监控（见功能矩阵）。
 清洗操作支持：`trim`、`upper`、`lower`、`distinct`、`filterNotBlank`、`filterNotNull`、`sort`、`sortDesc`、`reverse`、`limit:N`、`skip:N`，每行一个。
 
 ## 示例模板库
 
-`docs/templates/` 下 6 个可直接导入的流程（列表页「导入流程」）：新闻列表采集、JSON 接口采集、价格监控通知、导出 CSV 报表、分页循环采集、动态渲染增量采集。初始化脚本另内置「爬取码云GVP」「抓取每日菜价」两个示例。
+`docs/templates/` 下 9 个可直接导入的流程：新闻列表采集、JSON 接口采集、价格监控通知、导出 CSV 报表、分页循环采集、动态渲染增量采集，以及本轮新增的登录态采集（登录态+健康检查）、参数化试跑（参数化+单节点调试）、数据出口 API（结构化输出+出口拉取）。站内「示例模板」页（templates.html）一键导入（API `GET /templates`、`POST /templates/import?file=`，导入为停用状态），也可继续在列表页「导入流程」选文件导入；模板说明与同步约定见 [docs/templates/README.md](docs/templates/README.md)。初始化脚本另内置「爬取码云GVP」「抓取每日菜价」两个示例。
 
 ## 页面清单
 
@@ -72,6 +82,8 @@
 | 流程列表 | 搜索/状态筛选、复制、JSON 导入导出、版本管理、启停调度 |
 | 函数库 | 142 个内置函数按分组搜索，含说明与示例 |
 | 告警中心（alerts.html） | 失败率阈值/连续失败规则配置、告警记录确认、Webhook 通知与冷却设置（API /alerts/*） |
+| 选择器健康（selector-health.html） | 流程选择器概览、立即检查全部/单个、检查历史（匹配数/基线/状态筛选），异常告警到告警中心确认（API /selector-health/*） |
+| 示例模板（templates.html） | 9 个示例流程卡片，一键导入为停用流程（API /templates、/templates/import） |
 | 移动监控（mobile.html） | 状态/告警/启停，自动刷新，适配手机查看 |
 | 运行记录 | 执行历史与详情，含数据质量报告（行数/字段数/重复率/空值率/字段分布 top 值） |
 | 数据源 / 用户管理 / 审计日志 | 多数据源管理；admin/editor/viewer 三角色与操作审计 |
@@ -196,6 +208,10 @@ docker compose down -v       # 停止并删除数据卷，下次启动会重新�
 | `server.port` | 服务端口 | `8088` |
 | `gitlee.job.enable` | 是否启用定时调度 | `false` |
 | `spring.datasource.*` | 数据源配置，支持环境变量覆盖（见上表） | — |
+| `gitlee.selector-health.enabled` | 选择器健康定时检查开关（手动检查不受影响） | `true` |
+| `gitlee.selector-health.interval-minutes` | 定时检查间隔（分钟） | `360` |
+| `gitlee.selector-health.drop-ratio` | 骤降判定跌幅阈值（0~1，基线>=5 时生效） | `0.5` |
+| `gitlee.selector-health.cooldown-minutes` | 同流程同选择器告警冷却（分钟），期内复用未确认告警 | `360` |
 | `gitlee.execution.max-threads` | 流程执行线程池最大线程数，并发流程多时调大、目标站限流时调小 | 见配置文件 |
 | `spring.datasource.druid.initial-size` | Druid 连接池初始连接数 | 见配置文件 |
 | `spring.datasource.druid.min-idle` | Druid 连接池最小空闲连接数 | 见配置文件 |
@@ -241,3 +257,18 @@ CI：`.github/workflows/ci.yml`，push/PR 到 master 自动构建测试并上传
 **手机上能盯流程吗？** 打开 mobile.html 移动监控页，可看状态与告警、启停流程，页面自动刷新。
 
 **能自己加函数或节点吗？** 可以，走插件机制：实现对应接口、META-INF/services 注册、jar 放 classpath 重启，详见 [docs/plugin-development.md](docs/plugin-development.md)。
+
+**改了一个选择器，怎么快速验证？** 用编辑器「选择器测试」对目标页即时看匹配数与命中预览；或选中提取节点「单节点调试」只跑该节点看输出变量，不必整流程重跑。
+
+**长流程跑到一半失败，要从头再来吗？** 开启 checkpoint 后执行中保存检查点，失败/中断可从检查点续跑，已抓取部分不重复请求。
+
+**采集结果怎么给外部系统用？** 开启「数据出口 API」后外部系统凭令牌拉取流程最新结构化输出；也可继续用文件导出 CSV/JSON 或执行 SQL 落库。
+
+**需要登录才能看的页面怎么采？** 在登录态管理保存/刷新会话，请求/渲染节点复用；模板「07-登录态采集」可一键导入改 Cookie。登录态失效时选择器健康检查会出现 0 匹配告警。
+
+**同一流程换关键词/页码怎么试？** 用参数化试跑传参覆盖流程变量默认值（如 keyword、page），不改流程定义；模板「08-参数化试跑」是现成示例。
+
+**抓太快被封怎么办？** 给节点/流程设置限速（请求间隔/并发）并遵守目标站 robots.txt；再配合请求头模板与代理池。
+
+**页面改版导致选择器失效，怎么第一时间知道？** 选择器健康检查（selector-health.html）定时统计各流程选择器匹配数，0 匹配或较历史基线骤降（默认跌幅>=50%）生成告警进告警中心，人工确认后到编辑器修复——健康检查不会自动改流程。URL 含参数的流程会记为跳过，请用参数化试跑/选择器测试人工验证；渲染节点按静态 HTML 检查，JS 渲染后才出现的元素请结合选择器测试判断。
+

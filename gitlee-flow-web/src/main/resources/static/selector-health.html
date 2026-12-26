@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>选择器健康检查</title>
+	<link rel="stylesheet" href="js/layui/css/layui.css" />
+	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
+	<script type="text/javascript" src="js/layui/layui.all.js"></script>
+	<style>
+		.gf-health-msg{white-space:normal;word-break:break-all;line-height:1.55;min-width:220px}
+		.gf-health-sel{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all}
+		.gf-health-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 10px 6px;font-size:13px;color:var(--gf-muted)}
+		.gf-health-pager .layui-btn[disabled]{opacity:.45;pointer-events:none}
+	</style>
+</head>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div><div class="gf-page-title">选择器健康检查</div>
+		<div class="gf-page-sub">定时/手动检查各流程选择器匹配数，0 匹配或骤降生成告警进告警中心待人工确认，不自动改流程</div></div>
+		<div class="gf-head-actions">
+			<button class="layui-btn" id="gf-refresh" type="button">刷新</button>
+			<button class="layui-btn layui-btn-normal" id="gf-check-all" type="button">立即检查全部</button>
+		</div>
+	</div>
+
+	<div class="gf-stat-row">
+		<div class="gf-stat"><div class="gf-stat-label">今日检查</div><div class="gf-stat-value" id="stat-checks">—</div><div class="gf-stat-hint">选择器检查次数</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">今日异常</div><div class="gf-stat-value" id="stat-anomalies">—</div><div class="gf-stat-hint">0 匹配 / 骤降 / 抓取失败</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">未处理告警</div><div class="gf-stat-value" id="stat-open">—</div><div class="gf-stat-hint">到告警中心确认处理</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">定时检查</div><div class="gf-stat-value" id="stat-schedule">—</div><div class="gf-stat-hint" id="stat-schedule-hint">—</div></div>
+	</div>
+
+	<div class="gf-card" style="margin-bottom:20px">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">流程概览</div><div class="gf-section-sub">以流程首个请求/渲染节点页面为检查对象；URL 含参数的流程记为跳过，请用参数化试跑人工验证</div></div>
+		</div>
+		<div class="gf-table-wrap">
+			<table class="gf-table">
+				<thead><tr><th>流程</th><th>选择器数</th><th>检查页面</th><th>最近状态</th><th>最近检查</th><th style="text-align:right">操作</th></tr></thead>
+				<tbody id="flows-body"><tr><td colspan="6"><div class="gf-skeleton gf-skeleton-row"></div></td></tr></tbody>
+			</table>
+		</div>
+	</div>
+
+	<div class="gf-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">检查历史</div><div class="gf-section-sub">每次检查逐选择器记录匹配数与基线（最近 5 次中位数）</div></div>
+			<div class="gf-segmented" id="gf-status-filter" role="group" aria-label="状态筛选">
+				<button type="button" class="gf-on" data-status="">全部</button>
+				<button type="button" data-status="ZERO">0 匹配</button>
+				<button type="button" data-status="DROP">骤降</button>
+				<button type="button" data-status="ERROR">失败</button>
+				<button type="button" data-status="OK">正常</button>
+			</div>
+		</div>
+		<div class="gf-table-wrap">
+			<table class="gf-table">
+				<thead><tr><th>状态</th><th>流程 / 节点</th><th>选择器</th><th>匹配 / 基线</th><th>说明</th><th>触发</th><th>检查时间</th></tr></thead>
+				<tbody id="history-body"><tr><td colspan="7"><div class="gf-skeleton gf-skeleton-row"></div></td></tr></tbody>
+			</table>
+		</div>
+		<div class="gf-health-pager">
+			<span id="history-total"></span>
+			<button class="layui-btn layui-btn-sm" id="history-prev" type="button">上一页</button>
+			<span id="history-page"></span>
+			<button class="layui-btn layui-btn-sm" id="history-next" type="button">下一页</button>
+		</div>
+	</div>
+</div>
+
+<script>
+(function () {
+	var $ = layui.$;
+	var STATUS = { OK: ['正常', 'gf-badge-success'], ZERO: ['0 匹配', 'gf-badge-failed'],
+		DROP: ['骤降', 'gf-badge-running'], ERROR: ['抓取失败', 'gf-badge-failed'],
+		SKIPPED: ['已跳过', 'gf-badge-muted'] };
+	var filter = { status: '', page: 1, limit: 10, total: 0 };
+
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+		}).replace(/'/g, '&#39;');
+	}
+	function badge(status) {
+		var s = STATUS[status] || [status || '未检查', 'gf-badge-muted'];
+		return '<span class="gf-badge ' + s[1] + '">' + esc(s[0]) + '</span>';
+	}
+	function fmtTime(v) {
+		if (!v) return '—';
+		var d = new Date(v);
+		return isNaN(d) ? esc(v) : d.toLocaleString('zh-CN', { hour12: false });
+	}
+	function fetchJson(url, options) {
+		return fetch(url, options).then(function (r) {
+			if (!r.ok) throw new Error('HTTP ' + r.status);
+			return r.json();
+		});
+	}
+	function emptyRow(colspan, title, text) {
+		return '<tr><td colspan="' + colspan + '"><div class="gf-empty gf-empty-sm"><h3>' + esc(title)
+			+ '</h3><p>' + esc(text) + '</p></div></td></tr>';
+	}
+
+	function loadSummary() {
+		return fetchJson('selector-health/summary').then(function (resp) {
+			var d = resp.data || {};
+			document.getElementById('stat-checks').textContent = d.todayChecks == null ? '—' : d.todayChecks;
+			document.getElementById('stat-anomalies').textContent = d.todayAnomalies == null ? '—' : d.todayAnomalies;
+			document.getElementById('stat-open').textContent = d.openAlerts == null ? '—' : d.openAlerts;
+			document.getElementById('stat-schedule').textContent = d.scheduledEnabled ? '已开启' : '已关闭';
+			document.getElementById('stat-schedule-hint').textContent = d.scheduledEnabled
+				? '每 ' + d.intervalMinutes + ' 分钟 · 跌幅阈值 ' + Math.round((d.dropRatio || 0) * 100) + '%'
+				: '可手动检查，配置 gitlee.selector-health.enabled 开启';
+		});
+	}
+	function loadFlows() {
+		return fetchJson('selector-health/flows').then(function (resp) {
+			var rows = resp.data || [];
+			if (!rows.length) {
+				document.getElementById('flows-body').innerHTML = emptyRow(6, '暂无流程', '先在爬虫列表新建或从示例模板导入流程。');
+				return;
+			}
+			document.getElementById('flows-body').innerHTML = rows.map(function (r) {
+				var btn = r.selectorCount > 0
+					? '<button class="layui-btn layui-btn-sm" type="button" data-check="' + esc(r.flowId) + '">立即检查</button>'
+					: '<span style="color:var(--gf-faint)">无选择器</span>';
+				return '<tr><td>' + esc(r.flowName) + '</td><td>' + r.selectorCount + '</td>'
+					+ '<td class="gf-health-sel">' + esc(r.url || '—') + '</td>'
+					+ '<td>' + badge(r.lastStatus) + '</td><td>' + fmtTime(r.lastCheckTime) + '</td>'
+					+ '<td style="text-align:right">' + btn + '</td></tr>';
+			}).join('');
+		});
+	}
+	function loadHistory() {
+		var url = 'selector-health/history?page=' + filter.page + '&limit=' + filter.limit
+			+ (filter.status ? '&status=' + encodeURIComponent(filter.status) : '');
+		return fetchJson(url).then(function (page) {
+			var rows = page.content || [];
+			filter.total = page.totalElements || 0;
+			document.getElementById('history-body').innerHTML = rows.length ? rows.map(function (r) {
+				return '<tr><td>' + badge(r.status) + '</td>'
+					+ '<td>' + esc(r.flowName) + (r.nodeName ? '<br><span style="color:var(--gf-faint)">' + esc(r.nodeName) + '</span>' : '') + '</td>'
+					+ '<td class="gf-health-sel">' + esc(r.selector) + '</td>'
+					+ '<td>' + (r.matchCount == null ? '—' : r.matchCount) + ' / ' + (r.baselineCount == null ? '—' : r.baselineCount) + '</td>'
+					+ '<td class="gf-health-msg">' + esc(r.message) + '</td>'
+					+ '<td>' + (r.triggerType === 'SCHEDULED' ? '定时' : '手动') + '</td>'
+					+ '<td>' + fmtTime(r.createDate) + '</td></tr>';
+			}).join('') : emptyRow(7, '暂无检查记录', '点「立即检查全部」或对单个流程立即检查后，这里会显示历史。');
+			var pages = Math.max(1, Math.ceil(filter.total / filter.limit));
+			document.getElementById('history-total').textContent = '共 ' + filter.total + ' 条';
+			document.getElementById('history-page').textContent = filter.page + ' / ' + pages;
+			document.getElementById('history-prev').disabled = filter.page <= 1;
+			document.getElementById('history-next').disabled = filter.page >= pages;
+		});
+	}
+	function loadAll() {
+		Promise.all([loadSummary(), loadFlows(), loadHistory()]).catch(function (e) {
+			layui.layer.msg('加载失败：' + e.message);
+		});
+	}
+	function runCheck(url, btn) {
+		btn.disabled = true;
+		var old = btn.textContent;
+		btn.textContent = '检查中…';
+		fetchJson(url, { method: 'POST' }).then(function (resp) {
+			if (resp.code != null && resp.code !== 1) throw new Error(resp.message || '检查失败');
+			layui.layer.msg('检查完成，异常已进告警中心');
+			filter.page = 1;
+			loadAll();
+		}).catch(function (e) {
+			layui.layer.msg('检查失败：' + e.message);
+		}).finally(function () {
+			btn.disabled = false;
+			btn.textContent = old;
+		});
+	}
+
+	document.getElementById('gf-refresh').addEventListener('click', loadAll);
+	document.getElementById('gf-check-all').addEventListener('click', function () {
+		runCheck('selector-health/check-all', this);
+	});
+	document.getElementById('flows-body').addEventListener('click', function (e) {
+		var id = e.target.getAttribute && e.target.getAttribute('data-check');
+		if (id) runCheck('selector-health/check?flowId=' + encodeURIComponent(id), e.target);
+	});
+	document.getElementById('gf-status-filter').addEventListener('click', function (e) {
+		var s = e.target.getAttribute && e.target.getAttribute('data-status');
+		if (s == null) return;
+		filter.status = s; filter.page = 1;
+		Array.prototype.forEach.call(this.children, function (b) {
+			b.classList.toggle('gf-on', b.getAttribute('data-status') === s);
+		});
+		loadHistory();
+	});
+	document.getElementById('history-prev').addEventListener('click', function () {
+		if (filter.page > 1) { filter.page--; loadHistory(); }
+	});
+	document.getElementById('history-next').addEventListener('click', function () {
+		filter.page++; loadHistory();
+	});
+	loadAll();
+})();
+</script>
+</body>
+</html>

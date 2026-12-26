@@ -23,6 +23,8 @@
         <div class="layui-input-block"><input type="text" name="render-wait-timeout" placeholder="默认 15000" autocomplete="off" class="layui-input" value="{{=d.data.object['render-wait-timeout']}}"></div></div>
       <div class="layui-form-item"><label class="layui-form-label">滚动次数</label>
         <div class="layui-input-block"><input type="text" name="render-scroll-times" placeholder="懒加载页面滚动到底次数，默认 0" autocomplete="off" class="layui-input" value="{{=d.data.object['render-scroll-times']}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">登录凭据</label><div class="layui-input-block"><input type="text" name="credential" placeholder="凭据库名称，留空跟随全局" autocomplete="off" class="layui-input" value="{{=d.data.object['credential'] || ''}}"></div></div>
+      <div class="layui-form-item"><label class="layui-form-label">限速QPS</label><div class="layui-input-block"><input type="text" name="rate-qps" placeholder="如 0.5；留空用域名配置/默认1req/s" autocomplete="off" class="layui-input" value="{{=d.data.object['rate-qps'] || ''}}"></div></div>
       <div class="layui-form-item"><label class="layui-form-label">失败重试</label>
         <div class="layui-input-block"><input type="text" name="retry-count" placeholder="额外重试次数，默认 0" autocomplete="off" class="layui-input" value="{{=d.data.object['retry-count']}}"></div></div>
       <div class="layui-form-item"><label class="layui-form-label">重试间隔ms</label>

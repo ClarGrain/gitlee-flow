@@ -53,6 +53,12 @@ public interface ExecutionRecordRepository extends JpaRepository<ExecutionRecord
 			+ "where r.status = 'FAILED' group by r.flowId order by count(r) desc")
 	List<Object[]> failureTopFlows(Pageable pageable);
 
+	/** 失败归因聚合 [failureCategory, count] */
+	@Query("select r.failureCategory, count(r) from ExecutionRecord r "
+			+ "where r.failureCategory is not null and (:flowId is null or r.flowId = :flowId) "
+			+ "and (:from is null or r.startTime >= :from) group by r.failureCategory order by count(r) desc")
+	List<Object[]> statsByFailureCategory(@Param("flowId") String flowId, @Param("from") Date from);
+
 	/** 告警 FAILURE_RATE：窗口内已完成统计 [finished, failed]；flowId 为 null 时统计全部流程 */
 	@Query("select count(r), sum(case when r.status = 'FAILED' then 1 else 0 end) "
 			+ "from ExecutionRecord r where r.status in ('SUCCESS', 'FAILED') "

@@ -53,7 +53,10 @@
 				</select>
 			</div>
 		</div>
-    	</form>
+    			<div class="layui-form-item"><label class="layui-form-label">登录凭据</label><div class="layui-input-block"><input type="text" name="credential" placeholder="全局默认凭据名称，节点可覆盖" autocomplete="off" class="layui-input" value="{{=d.data.object['credential'] || ''}}"></div></div>
+		<div class="layui-form-item"><label class="layui-form-label">请求总量上限</label><div class="layui-input-block"><input type="text" name="max-requests" placeholder="单次运行请求上限，默认 5000" autocomplete="off" class="layui-input" value="{{=d.data.object['max-requests'] || ''}}"></div></div>
+		<div class="layui-form-item"><label class="layui-form-label">参数Schema</label><div class="layui-input-block"><textarea name="param-schema" placeholder='[{"name":"keyword","type":"string","required":true,"description":"关键词"}]' class="layui-textarea">{{=d.data.object['param-schema'] || ''}}</textarea></div></div>
+</form>
     </div>
     <div class="layui-tab-item">
    		<form class="layui-form">

@@ -77,6 +77,35 @@ public class SchemaInitializer implements ApplicationRunner {
 				+ "create_date datetime, primary key (id))");
 		execQuiet("create index idx_alert_record_status_time on sp_alert_record (status, create_date)");
 		execQuiet("create index idx_alert_record_rule_flow_time on sp_alert_record (rule_id, flow_id, create_date)");
+		// 第一批：checkpoint / 执行输出 / API Key / 异步导出任务
+		exec("create table if not exists sp_execution_checkpoint ("
+				+ "id varchar(32) not null, execution_id varchar(32), flow_id varchar(64), flow_name varchar(128), "
+				+ "flow_xml longtext, status varchar(16), failed_node_id varchar(64), failed_node_name varchar(128), "
+				+ "variables_json longtext, completed_nodes_json longtext, loop_progress_json longtext, "
+				+ "cursor_json longtext, success_count int, failure_count int, failed_queue_json longtext, "
+				+ "lease_owner varchar(64), lease_until datetime, "
+				+ "error_message text, failure_category varchar(32), status_code int, snapshot_html longtext, "
+				+ "resumed_execution_id varchar(32), create_date datetime, update_date datetime, primary key (id))");
+		execQuiet("create index idx_checkpoint_execution on sp_execution_checkpoint (execution_id, status)");
+		exec("create table if not exists sp_execution_output ("
+				+ "id varchar(32) not null, execution_id varchar(32), flow_id varchar(64), "
+				+ "node_id varchar(64), node_name varchar(128), row_index int, data_json longtext, "
+				+ "idempotency_key varchar(96), create_date datetime, primary key (id))");
+		execQuiet("create unique index uk_output_idempotency on sp_execution_output (idempotency_key)");
+		execQuiet("create index idx_output_execution on sp_execution_output (execution_id, row_index)");
+		execQuiet("create index idx_output_flow_time on sp_execution_output (flow_id, create_date)");
+		exec("create table if not exists sp_api_key ("
+				+ "id varchar(32) not null, name varchar(128), key_hash varchar(64), enabled char(1) default '1', "
+				+ "rate_limit_per_min int default 60, create_date datetime, last_used_date datetime, primary key (id))");
+		execQuiet("create unique index uk_api_key_hash on sp_api_key (key_hash)");
+		exec("create table if not exists sp_export_task ("
+				+ "id varchar(32) not null, execution_id varchar(32), flow_id varchar(64), format varchar(16), "
+				+ "status varchar(16), content longtext, row_count int, error_message varchar(512), "
+				+ "expires_at datetime, create_date datetime, update_date datetime, primary key (id))");
+		// 存量库补列（已存在时 alter 报错容错忽略）
+		execQuiet("alter table sp_execution_record add column failure_category varchar(32)");
+		execQuiet("alter table sp_execution_record add column snapshot_html longtext");
+		execQuiet("alter table sp_execution_record add column node_timings_json longtext");
 	}
 
 	private void exec(String sql) {

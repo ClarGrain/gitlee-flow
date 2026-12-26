@@ -38,6 +38,9 @@ public class ExecutionRecordService {
 	@Autowired(required = false)
 	private DataQualityService dataQualityService;
 
+	@Autowired(required = false)
+	private org.gitlee.flow.core.repository.ExecutionCheckpointRepository checkpointRepository;
+
 	@Value("${gitlee.execution.record-enabled:true}")
 	private boolean recordEnabled;
 
@@ -90,6 +93,28 @@ public class ExecutionRecordService {
 	@Transactional
 	public void finish(String recordId, boolean success, int outputCount, String errorMessage,
 			List<GitleeOutput> outputs) {
+		finish(recordId, success, outputCount, errorMessage, outputs, null, null);
+	}
+
+	/** 同上，并落失败归因分类与失败页面快照 */
+	@Transactional
+	public void finish(String recordId, boolean success, int outputCount, String errorMessage,
+			List<GitleeOutput> outputs, String failureCategory, String snapshotHtml) {
+		finish(recordId, success ? ExecutionRecord.STATUS_SUCCESS : ExecutionRecord.STATUS_FAILED,
+				outputCount, errorMessage, outputs, failureCategory, snapshotHtml);
+	}
+
+	/** 状态机版 finish：SUCCESS / PARTIALLY_SUCCEEDED / FAILED */
+	@Transactional
+	public void finish(String recordId, String status, int outputCount, String errorMessage,
+			List<GitleeOutput> outputs, String failureCategory, String snapshotHtml) {
+		finish(recordId, status, outputCount, errorMessage, outputs, failureCategory, snapshotHtml, null);
+	}
+
+	@Transactional
+	public void finish(String recordId, String status, int outputCount, String errorMessage,
+			List<GitleeOutput> outputs, String failureCategory, String snapshotHtml, String nodeTimingsJson) {
+		boolean success = ExecutionRecord.STATUS_SUCCESS.equals(status);
 		if (recordId == null) {
 			return;
 		}
@@ -100,10 +125,13 @@ public class ExecutionRecordService {
 				if (record.getStartTime() != null) {
 					record.setDurationMs(Math.max(0, now.getTime() - record.getStartTime().getTime()));
 				}
-				record.setStatus(success ? ExecutionRecord.STATUS_SUCCESS : ExecutionRecord.STATUS_FAILED);
+				record.setStatus(status);
 				record.setOutputCount(outputCount);
 				record.setErrorMessage(errorMessage == null ? null
 						: StringUtils.abbreviate(errorMessage, MAX_ERROR_LENGTH));
+				record.setFailureCategory(success ? null : failureCategory);
+				record.setSnapshotHtml(success ? null : snapshotHtml);
+				record.setNodeTimingsJson(nodeTimingsJson);
 				if (outputs != null) {
 					try {
 						DataQualityService quality = dataQualityService == null
@@ -122,8 +150,31 @@ public class ExecutionRecordService {
 
 	public Page<ExecutionRecord> list(String flowId, String status, String triggerType, Integer days,
 			int page, int size) {
-		return repository.search(blankToNull(flowId), blankToNull(status), blankToNull(triggerType),
-				fromDays(days), PageRequest.of(Math.max(0, page - 1), clampSize(size)));
+		Page<ExecutionRecord> result = repository.search(blankToNull(flowId), blankToNull(status),
+				blankToNull(triggerType), fromDays(days),
+				PageRequest.of(Math.max(0, page - 1), clampSize(size)));
+		markCheckpoints(result.getContent());
+		return result;
+	}
+
+	/** 给记录打 hasCheckpoint 标（有 READY checkpoint 才显示续跑入口） */
+	public void markCheckpoints(List<ExecutionRecord> records) {
+		if (checkpointRepository == null || records == null || records.isEmpty()) {
+			return;
+		}
+		try {
+			List<String> ids = new ArrayList<>();
+			for (ExecutionRecord record : records) {
+				if (record.getId() != null) ids.add(record.getId());
+			}
+			if (ids.isEmpty()) return;
+			java.util.Set<String> ready = new java.util.HashSet<>(checkpointRepository.findReadyExecutionIds(ids));
+			for (ExecutionRecord record : records) {
+				record.setHasCheckpoint(ready.contains(record.getId()));
+			}
+		} catch (Exception e) {
+			// 打标失败不影响列表
+		}
 	}
 
 	public Page<ExecutionRecord> failures(String flowId, Integer days, int page, int size) {
@@ -141,7 +192,7 @@ public class ExecutionRecordService {
 	public Map<String, Object> stats(String flowId, Integer days) {
 		Date from = fromDays(days);
 		String fid = blankToNull(flowId);
-		long total = 0, success = 0, failed = 0, running = 0, outputTotal = 0;
+		long total = 0, success = 0, failed = 0, running = 0, partial = 0, outputTotal = 0;
 		double durationWeighted = 0;
 		long durationCount = 0;
 		for (Object[] row : repository.statsByStatus(fid, from)) {
@@ -154,6 +205,8 @@ public class ExecutionRecordService {
 				failed = count;
 			} else if (ExecutionRecord.STATUS_RUNNING.equals(status)) {
 				running = count;
+			} else if (ExecutionRecord.STATUS_PARTIALLY_SUCCEEDED.equals(status)) {
+				partial = count;
 			}
 			if (row[2] != null) {
 				durationWeighted += ((Number) row[2]).doubleValue() * count;
@@ -170,11 +223,21 @@ public class ExecutionRecordService {
 		result.put("success", success);
 		result.put("failed", failed);
 		result.put("running", running);
-		long finished = success + failed;
+		result.put("partiallySucceeded", partial);
+		long finished = success + failed + partial;
 		result.put("successRate", finished == 0 ? null : round4((double) success / finished));
 		result.put("avgDurationMs", durationCount == 0 ? null : Math.round(durationWeighted / durationCount));
 		result.put("outputTotal", outputTotal);
 		result.put("lastStartTime", repository.lastStartTime(fid));
+		List<Map<String, Object>> byCategory = new ArrayList<>();
+		for (Object[] row : repository.statsByFailureCategory(fid, from)) {
+			Map<String, Object> item = new LinkedHashMap<>();
+			item.put("category", row[0]);
+			item.put("label", FailureClassifier.label((String) row[0]));
+			item.put("count", row[1] == null ? 0 : ((Number) row[1]).longValue());
+			byCategory.add(item);
+		}
+		result.put("byFailureCategory", byCategory);
 		if (fid == null) {
 			List<Map<String, Object>> byFlow = new ArrayList<>();
 			for (Object[] row : repository.statsByFlow(from)) {

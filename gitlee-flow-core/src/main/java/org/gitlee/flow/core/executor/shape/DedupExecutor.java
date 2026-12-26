@@ -38,7 +38,7 @@ public class DedupExecutor implements ShapeExecutor, Grammerable {
         List<Object> kept=new ArrayList<>(); int skipped=0;
         for(Object item:items){
             String key=keyOf(item,keyField);
-            boolean isNew=dedupService.markIfNew(scope,key,null);
+            boolean isNew=context.isDebugMode() ? true : dedupService.markIfNew(scope,key,null); // 调试隔离：不写去重库，全部模拟放行
             if(isNew||update) kept.add(item); else skipped++;
         }
         String target=StringUtils.defaultIfBlank(node.getStringJsonValue("dedup-target"),"dedup-result").trim();

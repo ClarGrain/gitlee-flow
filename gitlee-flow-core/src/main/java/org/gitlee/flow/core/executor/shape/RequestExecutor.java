@@ -159,8 +159,12 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 		}
 		//设置代理：节点proxy > 节点代理池 > 全局代理池(root) > 全局代理池(DB/配置)，支持轮换
 		support.applyProxy(request, node, context, variables);
-		try {
+		//登录态凭据（credential 属性引用凭据库）+ robots 提示 + 按域名限速等待
+		String credentialRef = support.applyCredential(request, node, context, variables);
+		try (AutoCloseable permit = support.acquirePermit(url, node, context)) {
 			HttpResponse response = request.execute();
+			support.afterResponse(url, response.getStatusCode(), response.getHeaders(), credentialRef,
+					node, context, response.getHtml(), url);
 			String charset = node.getStringJsonValue(RESPONSE_CHARSET);
 			if(StringUtils.isNotBlank(charset)){
 				response.setCharset(charset);
@@ -168,7 +172,9 @@ public class RequestExecutor implements ShapeExecutor,Grammerable{
 			}
 			//结果存入变量
 			variables.put("resp", response);
-		} catch (IOException e) {
+		} catch (IllegalStateException e) {
+			throw e;
+		} catch (Exception e) {
 			context.debug("请求{}出错,异常信息:{}",url,e);
 			ExceptionUtils.wrapAndThrow(e);
 		} finally{

@@ -153,11 +153,16 @@ public class JsonApiExecutor implements ShapeExecutor, Grammerable {
 		}
 
 		support.applyProxy(request, node, context, variables);
+		String credentialRef = support.applyCredential(request, node, context, variables);
 
 		HttpResponse response;
-		try {
+		try (AutoCloseable permit = support.acquirePermit(url, node, context)) {
 			response = request.execute();
-		} catch (IOException e) {
+			support.afterResponse(url, response.getStatusCode(), response.getHeaders(), credentialRef,
+					node, context, response.getHtml(), url);
+		} catch (IllegalStateException e) {
+			throw e;
+		} catch (Exception e) {
 			context.error("JSON API 请求{}出错,异常信息:{}", url, e);
 			throw new IllegalStateException("JSON API 请求失败，url=" + url + "，原因=" + e, e);
 		}

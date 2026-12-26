@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>示例模板</title>
+	<link rel="stylesheet" href="js/layui/css/layui.css" />
+	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
+	<script type="text/javascript" src="js/layui/layui.all.js"></script>
+	<style>
+		.gf-tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+		.gf-tpl-desc{color:var(--gf-muted);font-size:13px;line-height:1.65;min-height:64px}
+		.gf-tpl-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}
+	</style>
+</head>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div><div class="gf-page-title">示例模板</div>
+		<div class="gf-page-sub">一键导入为停用状态流程，到编辑器改 URL / 选择器 / Cookie 后再启用；也可继续用列表页「导入流程」选文件导入</div></div>
+		<div class="gf-head-actions">
+			<button class="layui-btn" id="gf-refresh" type="button">刷新</button>
+		</div>
+	</div>
+	<div class="gf-tpl-grid" id="tpl-grid">
+		<div class="gf-card gf-card-pad"><div class="gf-skeleton gf-skeleton-row"></div></div>
+	</div>
+</div>
+
+<script>
+(function () {
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+		}).replace(/'/g, '&#39;');
+	}
+	function load() {
+		fetch('templates').then(function (r) {
+			if (!r.ok) throw new Error('HTTP ' + r.status);
+			return r.json();
+		}).then(function (resp) {
+			var rows = resp.data || [];
+			document.getElementById('tpl-grid').innerHTML = rows.length ? rows.map(function (t) {
+				return '<div class="gf-card gf-card-pad">'
+					+ '<div class="gf-section-title">' + esc(t.name) + '</div>'
+					+ '<div class="gf-tpl-desc">' + esc(t.description) + '</div>'
+					+ '<div class="gf-tpl-foot"><span class="gf-badge gf-badge-muted">' + esc(t.tags) + '</span>'
+					+ '<button class="layui-btn layui-btn-sm layui-btn-normal" type="button" data-import="'
+					+ esc(t.file) + '">一键导入</button></div></div>';
+			}).join('') : '<div class="gf-empty"><h3>暂无模板</h3><p>模板接口未返回数据。</p></div>';
+		}).catch(function (e) {
+			document.getElementById('tpl-grid').innerHTML =
+				'<div class="gf-empty"><h3>加载失败</h3><p>' + esc(e.message) + '</p></div>';
+		});
+	}
+	document.getElementById('gf-refresh').addEventListener('click', load);
+	document.getElementById('tpl-grid').addEventListener('click', function (e) {
+		var file = e.target.getAttribute && e.target.getAttribute('data-import');
+		if (!file) return;
+		var btn = e.target;
+		btn.disabled = true;
+		btn.textContent = '导入中…';
+		fetch('templates/import?file=' + encodeURIComponent(file), { method: 'POST' })
+			.then(function (r) { return r.json(); })
+			.then(function (resp) {
+				if (resp.code != null && resp.code !== 1) throw new Error(resp.message || '导入失败');
+				layui.layer.msg('已导入「' + (resp.data && resp.data.name) + '」，到爬虫列表打开编辑');
+			})
+			.catch(function (err) { layui.layer.msg('导入失败：' + err.message); })
+			.finally(function () { btn.disabled = false; btn.textContent = '一键导入'; });
+	});
+	load();
+})();
+</script>
+</body>
+</html>
