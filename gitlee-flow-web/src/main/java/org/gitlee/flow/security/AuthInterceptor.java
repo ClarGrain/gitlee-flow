@@ -17,7 +17,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         "/gitlee/save","/gitlee/remove","/gitlee/start","/gitlee/stop","/gitlee/run","/gitlee/copy",
         "/gitlee/import","/gitlee/cron","/gitlee/version/rollback",
         "/datasource/save","/datasource/remove","/datasource/test",
-        "/gitlee/proxies/save","/gitlee/proxies/remove","/gitlee/proxies/enable","/rest/run/");
+        "/gitlee/proxies/save","/gitlee/proxies/remove","/gitlee/proxies/enable","/rest/run/",
+        "/alerts/rules/save","/alerts/rules/remove","/alerts/records/ack");
     @Value("${gitlee.auth.enabled:true}") private boolean enabled;
     private final AuditService audit;
     public AuthInterceptor(AuditService audit){this.audit=audit;}
@@ -60,7 +61,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
     static boolean isApi(String path){
         return path.startsWith("/gitlee")||path.startsWith("/dashboard")||path.startsWith("/datasource")
-            ||path.startsWith("/rest")||path.startsWith("/auth");
+            ||path.startsWith("/rest")||path.startsWith("/auth")||path.startsWith("/alerts");
     }
     static String actionName(String path){
         if(path.contains("/save")) return "保存";
@@ -74,6 +75,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         if(path.contains("/rollback")) return "版本回滚";
         if(path.contains("/test")) return "测试数据源";
         if(path.contains("/enable")) return "启停代理";
+        if(path.contains("/ack")) return "确认告警";
         return "写操作";
     }
     private static String firstNonBlank(String... vs){

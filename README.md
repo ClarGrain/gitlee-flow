@@ -1,6 +1,6 @@
 # gitlee-flow
 
-可视化爬虫流程编排平台。拖拽节点画出抓取流程，无需编写爬虫代码，即可完成网页/API 请求、数据提取与清洗、条件循环、结果输出、文件导出、Webhook 通知与定时调度，并有仪表盘与运行记录全程可观测。
+可视化爬虫流程编排平台。拖拽节点画出抓取流程，无需编写爬虫代码，即可完成网页/API 请求、数据提取与清洗、条件循环、结果输出、文件导出、Webhook 通知与定时调度，并有仪表盘、告警中心、数据质量报告与运行记录全程可观测，还可通过插件机制扩展函数与节点。
 
 ## 界面预览
 
@@ -12,8 +12,8 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| 可视化编排 | 13 种节点拖拽连线，节点搜索、快捷键、撤销/重做、空画布引导 |
-| 仪表盘 | 流程/数据源/今日执行/成功率统计，近 7 天趋势，失败 TOP，最近执行 |
+| 可视化编排 | 13 种节点拖拽连线，节点搜索、快捷键、撤销/重做、复制粘贴、框选多选、Ctrl+D 复制节点、空画布引导 |
+| 仪表盘 | 流程/数据源/今日执行/成功率统计，近 7 天趋势，失败 TOP，最近执行，告警卡片 |
 | 请求节点 | 网页抓取，代理池轮换、反爬请求头模板、超时与重定向控制 |
 | JSON API 节点 | JSON 请求体、JSONPath 提取、HTTP 错误即失败 |
 | 浏览器渲染节点 | JS 动态页面抓取：Playwright 真浏览器（可插拔驱动）/ http 静态兜底，等待选择器、滚动懒加载，结果同 resp 变量 |
@@ -26,11 +26,17 @@
 | 表达式引擎 | 142 个内置函数，CSS 选择器、XPath、JSONPath、字符串/列表/日期处理 |
 | 函数库文档 | 站内函数库页，按分组搜索，含说明与示例 |
 | 定时调度 | Quartz Cron，启停、最近触发时间预览、执行次数统计 |
-| 运行记录 | 每次执行落库：触发方式、状态、耗时、输出行数、失败原因、成功率 |
+| 运行记录 | 每次执行落库：触发方式、状态、耗时、输出行数、失败原因、成功率；详情含数据质量报告 |
 | 流程管理 | 搜索/状态筛选、复制、JSON 导入导出、示例模板库（docs/templates） |
 | 数据源 | 多数据源管理，结果可执行 SQL 落库 |
 | 版本管理 | 每次保存自动留版，版本列表/对比摘要/一键回滚（回滚也留版） |
 | 多用户权限 | 登录 + admin/editor/viewer 三角色，PBKDF2 密码哈希，操作审计日志 |
+| 告警中心 | 失败率阈值/连续失败规则，告警记录确认，Webhook 通知，冷却防重复；页面 alerts.html，API /alerts/* |
+| 数据质量报告 | 执行后自动统计行数/字段数/重复率/空值率/字段分布 top 值，运行记录详情查看 |
+| 实时进度 | 测试运行节点高亮，变量实时查看（WebSocket nodeStart/nodeEnd/nodeError 事件） |
+| 移动监控 | mobile.html：状态/告警/启停，自动刷新，手机上随时盯流程 |
+| 插件机制 | ServiceLoader 加载 FunctionExecutor/ShapeExecutor/FunctionExtension，META-INF/services 注册，GET /gitlee/plugins 查看 |
+| 性能配置 | gitlee.execution.max-threads 执行线程数、Druid 连接池参数、流式输出 |
 | CI | GitHub Actions：push/PR 自动 Maven 构建测试 + Docker 镜像构建（可选推 GHCR） |
 | 部署 | Docker Compose 一条命令（应用 + MySQL 8），健康检查 |
 
@@ -57,14 +63,31 @@
 
 `docs/templates/` 下 6 个可直接导入的流程（列表页「导入流程」）：新闻列表采集、JSON 接口采集、价格监控通知、导出 CSV 报表、分页循环采集、动态渲染增量采集。初始化脚本另内置「爬取码云GVP」「抓取每日菜价」两个示例。
 
+## 页面清单
+
+| 页面 | 说明 |
+| --- | --- |
+| 仪表盘 | 统计卡片、近 7 天趋势、失败 TOP、最近执行、告警卡片 |
+| 流程编辑器 | 拖拽编排，撤销/重做、复制粘贴、框选、Ctrl+D 复制节点；测试运行节点高亮、变量实时查看 |
+| 流程列表 | 搜索/状态筛选、复制、JSON 导入导出、版本管理、启停调度 |
+| 函数库 | 142 个内置函数按分组搜索，含说明与示例 |
+| 告警中心（alerts.html） | 失败率阈值/连续失败规则配置、告警记录确认、Webhook 通知与冷却设置（API /alerts/*） |
+| 移动监控（mobile.html） | 状态/告警/启停，自动刷新，适配手机查看 |
+| 运行记录 | 执行历史与详情，含数据质量报告（行数/字段数/重复率/空值率/字段分布 top 值） |
+| 数据源 / 用户管理 / 审计日志 | 多数据源管理；admin/editor/viewer 三角色与操作审计 |
+
+## 插件扩展
+
+通过 Java SPI（ServiceLoader）加载外部插件，无需改平台源码：实现 `FunctionExecutor` 新增表达式函数、实现 `FunctionExtension` 给变量加链式方法、实现 `ShapeExecutor` 新增流程节点，在插件 jar 的 `META-INF/services/` 注册后放入 classpath 重启即可，`GET /gitlee/plugins` 查看加载结果（同名时 Spring bean 优先）。详细说明与示例代码见 [docs/plugin-development.md](docs/plugin-development.md)。
+
 ## 架构
 
 ```
-浏览器（Layui + mxGraph 编辑器 / 仪表盘 / 函数库）
+浏览器（Layui + mxGraph 编辑器 / 仪表盘 / 告警中心 / 移动监控 / 函数库）
         │ HTTP / WebSocket（实时日志）
 Spring Boot 3.5（控制器 · 统一异常 · 参数校验）
         │
-流程引擎（节点执行器 · 表达式引擎 · Quartz 调度 · 代理池）
+流程引擎（节点执行器 · 表达式引擎 · Quartz 调度 · 代理池 · 插件加载）
         │
 MySQL 8（流程 / 数据源 / 执行记录 / 代理）
 ```
@@ -168,9 +191,20 @@ docker compose down -v       # 停止并删除数据卷，下次启动会重新�
 
 主要配置位于 `gitlee-flow-web/src/main/resources/application.properties`：
 
-- `server.port`：服务端口，默认 `8088`
-- `gitlee.job.enable`：是否启用定时调度，默认 `false`
-- `spring.datasource.*`：数据源配置，支持环境变量覆盖（见上表）
+| 配置项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `server.port` | 服务端口 | `8088` |
+| `gitlee.job.enable` | 是否启用定时调度 | `false` |
+| `spring.datasource.*` | 数据源配置，支持环境变量覆盖（见上表） | — |
+| `gitlee.execution.max-threads` | 流程执行线程池最大线程数，并发流程多时调大、目标站限流时调小 | 见配置文件 |
+| `spring.datasource.druid.initial-size` | Druid 连接池初始连接数 | 见配置文件 |
+| `spring.datasource.druid.min-idle` | Druid 连接池最小空闲连接数 | 见配置文件 |
+| `spring.datasource.druid.max-active` | Druid 连接池最大活跃连接数，应与执行线程数、MySQL `max_connections` 匹配 | 见配置文件 |
+| `spring.datasource.druid.max-wait` | 获取连接最长等待时间（毫秒），超时抛异常 | 见配置文件 |
+
+流式输出：大批量结果以流式方式输出/导出，边产出边写出，避免全量载入内存；
+单次数据量很大时仍建议配合分页循环、增量去重与文件导出节点控制规模，并按
+`gitlee.execution.max-threads` 与连接池 `max-active` 的配比观察数据库压力。
 
 ## License
 
@@ -199,3 +233,11 @@ CI：`.github/workflows/ci.yml`，push/PR 到 master 自动构建测试并上传
 **数据能导出吗？** 用文件导出节点写 CSV/JSON，或执行 SQL 节点落库。
 
 **表达式怎么写？** 打开站内「函数库」页搜索，142 个函数都有说明和示例。
+
+**流程老失败怎么第一时间知道？** 在告警中心（alerts.html）配失败率阈值或连续失败规则，触发后 Webhook 通知并生成告警记录，冷却时间内不重复发；仪表盘也有告警卡片。
+
+**采回来的数据质量怎么样？** 每次执行后自动生成数据质量报告（行数/字段数/重复率/空值率/字段分布 top 值），在运行记录详情里看。
+
+**手机上能盯流程吗？** 打开 mobile.html 移动监控页，可看状态与告警、启停流程，页面自动刷新。
+
+**能自己加函数或节点吗？** 可以，走插件机制：实现对应接口、META-INF/services 注册、jar 放 classpath 重启，详见 [docs/plugin-development.md](docs/plugin-development.md)。

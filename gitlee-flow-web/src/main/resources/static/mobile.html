@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>移动监控 · GitleeFlow</title>
+	<link rel="stylesheet" href="js/layui/css/layui.css" />
+	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
+	<script type="text/javascript" src="js/layui/layui.all.js"></script>
+	<style>
+		body{background:var(--gf-bg)}
+		.gf-mobile{max-width:640px;margin:0 auto;padding:0 14px calc(28px + env(safe-area-inset-bottom))}
+		.gf-mobile-head{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:10px;
+			padding:14px 2px 12px;background:rgba(250,250,250,.92);backdrop-filter:blur(10px)}
+		.gf-mobile-head .gf-logo-mark{width:30px;height:30px;border-radius:8px;flex:none;display:inline-flex;align-items:center;justify-content:center;
+			background:var(--gf-ink);color:#fff;font-size:15px}
+		.gf-mobile-title{flex:1;min-width:0}
+		.gf-mobile-title b{display:block;font-size:16px;font-weight:700;letter-spacing:-.01em}
+		.gf-mobile-title span{display:block;font-size:11.5px;color:var(--gf-faint);margin-top:1px}
+		.gf-mobile-refresh{flex:none;height:40px;padding:0 16px;border-radius:10px;border:1px solid var(--gf-border);
+			background:#fff;color:var(--gf-ink);font-size:13.5px;font-weight:600;box-shadow:var(--gf-shadow);cursor:pointer}
+		.gf-mobile-refresh:active{transform:translateY(1px)}
+		.gf-mobile-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 18px}
+		.gf-mobile-stat{background:var(--gf-card);border:1px solid var(--gf-border);border-radius:var(--gf-radius);
+			box-shadow:var(--gf-shadow);padding:14px 13px;text-align:left}
+		button.gf-mobile-stat{cursor:pointer;font-family:var(--gf-font)}
+		.gf-mobile-stat .gf-stat-label{font-size:11.5px;font-weight:550;color:var(--gf-muted)}
+		.gf-mobile-stat .gf-stat-value{margin-top:5px;font-size:23px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--gf-ink)}
+		.gf-mobile-stat .gf-stat-value.gf-alert-open{color:var(--gf-danger)}
+		.gf-mobile-section{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:20px 2px 10px}
+		.gf-mobile-section h2{font-size:15px;font-weight:650;letter-spacing:-.01em}
+		.gf-mobile-section span{font-size:12px;color:var(--gf-faint)}
+		.gf-mobile-card{background:var(--gf-card);border:1px solid var(--gf-border);border-radius:var(--gf-radius);
+			box-shadow:var(--gf-shadow);padding:15px 16px;margin-bottom:10px}
+		.gf-flow-top{display:flex;align-items:flex-start;gap:10px}
+		.gf-flow-name{flex:1;min-width:0;font-size:15px;font-weight:650;color:var(--gf-ink);word-break:break-all;line-height:1.4}
+		.gf-flow-meta{margin-top:5px;font-size:12px;color:var(--gf-muted);line-height:1.7;font-variant-numeric:tabular-nums}
+		.gf-flow-actions{display:flex;gap:9px;margin-top:13px}
+		.gf-touch-btn{flex:1;height:46px;border-radius:10px;border:1px solid var(--gf-border);background:#fff;
+			color:var(--gf-ink-2);font-size:14px;font-weight:600;cursor:pointer;font-family:var(--gf-font);
+			-webkit-tap-highlight-color:transparent;transition:background .13s,color .13s}
+		.gf-touch-btn:active{transform:translateY(1px)}
+		.gf-touch-btn[disabled]{opacity:.45;pointer-events:none}
+		.gf-touch-btn.gf-btn-run{background:var(--gf-success-soft);border-color:#bbf7d0;color:#15803d}
+		.gf-touch-btn.gf-btn-on{background:var(--gf-ink);border-color:var(--gf-ink);color:#fff}
+		.gf-alert-item{display:flex;gap:10px;align-items:flex-start}
+		.gf-alert-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--gf-danger);margin-top:6px}
+		.gf-alert-dot.gf-ack{background:#d4d4d8}
+		.gf-alert-main{flex:1;min-width:0}
+		.gf-alert-title{font-size:13.5px;font-weight:600;color:var(--gf-ink);line-height:1.45;word-break:break-all}
+		.gf-alert-sub{margin-top:3px;font-size:12px;color:var(--gf-muted);line-height:1.6;word-break:break-all}
+		.gf-mobile-empty{background:var(--gf-card);border:1px dashed #d4d4d8;border-radius:var(--gf-radius);
+			padding:30px 18px;text-align:center;color:var(--gf-muted);font-size:13px;line-height:1.7}
+		.gf-mobile-foot{margin-top:22px;text-align:center;font-size:12px;color:var(--gf-faint);line-height:1.8}
+		.gf-mobile-foot a{color:var(--gf-accent);font-weight:600}
+	</style>
+</head>
+<body>
+<div class="gf-mobile">
+	<div class="gf-mobile-head">
+		<span class="gf-logo-mark">◈</span>
+		<div class="gf-mobile-title"><b>移动监控</b><span id="gf-updated">加载中…</span></div>
+		<button class="gf-mobile-refresh" id="gf-refresh" type="button">刷新</button>
+	</div>
+
+	<div class="gf-mobile-stats">
+		<div class="gf-mobile-stat"><div class="gf-stat-label">今日执行</div><div class="gf-stat-value" id="stat-today">—</div></div>
+		<div class="gf-mobile-stat"><div class="gf-stat-label">今日成功率</div><div class="gf-stat-value" id="stat-rate">—</div></div>
+		<button class="gf-mobile-stat" id="stat-alert-card" type="button" title="查看告警中心">
+			<div class="gf-stat-label">未处理告警</div><div class="gf-stat-value" id="stat-alerts">—</div>
+		</button>
+	</div>
+
+	<div class="gf-mobile-section"><h2>流程</h2><span id="gf-flow-count"></span></div>
+	<div id="gf-flows"><div class="gf-mobile-card"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></div></div>
+
+	<div class="gf-mobile-section"><h2>最近告警</h2><span><a href="alerts.html" style="color:var(--gf-accent);font-weight:600">告警中心 ›</a></span></div>
+	<div id="gf-alerts"><div class="gf-mobile-card"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></div></div>
+
+	<div class="gf-mobile-foot">
+		每 30 秒自动刷新 · <span id="gf-countdown"></span><br>
+		<a href="index.html">打开完整控制台</a>
+	</div>
+</div>
+
+<script>
+(function () {
+	var REFRESH_SECONDS = 30;
+	var countdown = REFRESH_SECONDS;
+	var flows = [];
+
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+		}).replace(/'/g, '&#39;');
+	}
+	function beanOk(resp) { return !resp || resp.code == null || resp.code == 1 || resp.code == 0; }
+	function beanMsg(resp, fallback) { return (resp && (resp.message || resp.msg)) || fallback; }
+	function setText(id, v) { document.getElementById(id).textContent = v; }
+	function fmtRate(v) {
+		if (v == null || isNaN(v)) return '—';
+		return (v <= 1 ? v * 100 : v).toFixed(1) + '%';
+	}
+	function fetchJson(url, options) {
+		return fetch(url, options).then(function (r) {
+			if (!r.ok) throw new Error('HTTP ' + r.status);
+			return r.json();
+		});
+	}
+	function postId(url, id) {
+		return fetchJson(url + '?id=' + encodeURIComponent(id), { method: 'POST' });
+	}
+	function emptyHtml(text) { return '<div class="gf-mobile-empty">' + esc(text) + '</div>'; }
+
+	/* ---------- 顶部统计：dashboard 优先，告警数可由 summary 补齐 ---------- */
+	function setOpenAlerts(v) {
+		var el = document.getElementById('stat-alerts');
+		el.textContent = v == null ? '—' : v;
+		el.className = 'gf-stat-value' + (v > 0 ? ' gf-alert-open' : '');
+	}
+	function loadStats() {
+		return fetchJson('dashboard/stats').then(function (resp) {
+			var s = (resp && resp.data) || resp || {};
+			var today = s.todayExecutions != null ? s.todayExecutions : s.todayTotal;
+			setText('stat-today', today == null ? '—' : today);
+			setText('stat-rate', fmtRate(s.todaySuccessRate));
+			if (s.alerts && s.alerts.openCount != null) setOpenAlerts(s.alerts.openCount);
+		}).catch(function () {
+			setText('stat-today', '—');
+			setText('stat-rate', '—');
+		});
+	}
+
+	/* ---------- 流程列表 ---------- */
+	function isEnabled(flow) { return String(flow.enabled) === '1' || flow.enabled === true; }
+	function renderFlows() {
+		var box = document.getElementById('gf-flows');
+		setText('gf-flow-count', flows.length ? '共 ' + flows.length + ' 个' : '');
+		if (!flows.length) {
+			box.innerHTML = emptyHtml('暂无流程，或流程接口暂时不可用。');
+			return;
+		}
+		box.innerHTML = flows.map(function (f) {
+			var on = isEnabled(f);
+			var meta = [];
+			if (f.cron) meta.push('cron ' + f.cron);
+			if (f.lastExecuteTime) meta.push('上次执行 ' + f.lastExecuteTime);
+			if (on && f.nextExecuteTime) meta.push('下次执行 ' + f.nextExecuteTime);
+			if (f.executeCount != null) meta.push('已执行 ' + f.executeCount + ' 次');
+			return '<div class="gf-mobile-card">'
+				+ '<div class="gf-flow-top"><div class="gf-flow-name">' + esc(f.name || '未命名流程') + '</div>'
+				+ '<span class="gf-badge ' + (on ? 'gf-badge-success' : 'gf-badge-muted') + '">' + (on ? '启用中' : '已停用') + '</span></div>'
+				+ (meta.length ? '<div class="gf-flow-meta">' + esc(meta.join(' · ')) + '</div>' : '')
+				+ '<div class="gf-flow-actions">'
+				+ '<button type="button" class="gf-touch-btn gf-flow-toggle' + (on ? '' : ' gf-btn-on') + '" data-id="' + esc(f.id) + '" data-on="' + (on ? '1' : '0') + '">' + (on ? '停用调度' : '启用调度') + '</button>'
+				+ '<button type="button" class="gf-touch-btn gf-btn-run gf-flow-run" data-id="' + esc(f.id) + '">▶ 立即运行</button>'
+				+ '</div></div>';
+		}).join('');
+	}
+	function loadFlows() {
+		return fetchJson('gitlee/list?page=1&limit=50').then(function (page) {
+			flows = (page && page.content) || [];
+			renderFlows();
+		}).catch(function () {
+			flows = [];
+			renderFlows();
+		});
+	}
+	function findFlow(id) {
+		for (var i = 0; i < flows.length; i++) if (String(flows[i].id) === String(id)) return flows[i];
+		return null;
+	}
+
+	/* ---------- 最近告警：summary.latest 优先，失败再试 records ---------- */
+	function renderAlerts(list) {
+		var box = document.getElementById('gf-alerts');
+		if (!list || !list.length) {
+			box.innerHTML = emptyHtml('暂无告警，或告警接口尚未就绪。');
+			return;
+		}
+		box.innerHTML = list.slice(0, 5).map(function (r) {
+			var open = String(r.status || 'OPEN').toUpperCase() === 'OPEN';
+			var title = r.message || r.ruleName || '告警';
+			var sub = [r.ruleName, r.flowName, r.createDate].filter(function (v) { return v; }).join(' · ');
+			return '<div class="gf-mobile-card"><div class="gf-alert-item">'
+				+ '<span class="gf-alert-dot' + (open ? '' : ' gf-ack') + '"></span>'
+				+ '<div class="gf-alert-main"><div class="gf-alert-title">' + esc(title) + '</div>'
+				+ (sub ? '<div class="gf-alert-sub">' + esc(sub) + (open ? '' : ' · 已确认') + '</div>' : '')
+				+ '</div></div></div>';
+		}).join('');
+	}
+	function loadAlerts() {
+		return fetchJson('alerts/summary').then(function (resp) {
+			var s = (resp && resp.data) || {};
+			if (s.openCount != null) setOpenAlerts(s.openCount);
+			renderAlerts(s.latest || []);
+		}).catch(function () {
+			return fetchJson('alerts/records?page=1&limit=5').then(function (page) {
+				var data = (page && page.data && page.data.content) ? page.data : page;
+				renderAlerts((data && data.content) || []);
+			}).catch(function () {
+				setOpenAlerts(null);
+				renderAlerts([]);
+			});
+		});
+	}
+
+	/* ---------- 操作 ---------- */
+	function doAction(btn, url, id, okText) {
+		btn.disabled = true;
+		postId(url, id).then(function (resp) {
+			if (!beanOk(resp)) throw new Error(beanMsg(resp, '操作失败'));
+			layui.layer.msg(okText, { time: 900 });
+			loadFlows(); loadStats();
+		}).catch(function (e) {
+			btn.disabled = false;
+			layui.layer.msg('操作失败：' + e.message);
+		});
+	}
+	document.getElementById('gf-flows').addEventListener('click', function (e) {
+		var btn = e.target.closest ? e.target.closest('button') : null;
+		if (!btn) return;
+		var id = btn.getAttribute('data-id');
+		var flow = findFlow(id);
+		if (btn.classList.contains('gf-flow-toggle')) {
+			var turningOn = btn.getAttribute('data-on') !== '1';
+			if (turningOn && flow && !flow.cron) {
+				layui.layer.msg('该流程未配置 cron，无法启用调度');
+				return;
+			}
+			doAction(btn, turningOn ? 'gitlee/start' : 'gitlee/stop', id, turningOn ? '已启用调度' : '已停用调度');
+		} else if (btn.classList.contains('gf-flow-run')) {
+			layui.layer.confirm('立即运行一次「' + esc(flow ? flow.name : '') + '」吗？', { title: '运行流程' }, function (index) {
+				layui.layer.close(index);
+				doAction(btn, 'gitlee/run', id, '已触发运行，后台执行中');
+			});
+		}
+	});
+	document.getElementById('stat-alert-card').addEventListener('click', function () {
+		location.href = 'alerts.html';
+	});
+
+	/* ---------- 刷新 ---------- */
+	function loadAll() {
+		countdown = REFRESH_SECONDS;
+		loadStats();
+		loadFlows();
+		loadAlerts();
+		var now = new Date();
+		var pad = function (n) { return ('0' + n).slice(-2); };
+		setText('gf-updated', '更新于 ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds()));
+	}
+	document.getElementById('gf-refresh').addEventListener('click', loadAll);
+	setInterval(function () {
+		if (document.hidden) return;	// 后台标签页不刷新，省电省流量
+		countdown--;
+		setText('gf-countdown', countdown + ' 秒后刷新');
+		if (countdown <= 0) loadAll();
+	}, 1000);
+	loadAll();
+})();
+</script>
+</body>
+</html>

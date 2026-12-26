@@ -30,6 +30,7 @@
 		<div class="gf-stat"><div class="gf-stat-label">数据源</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">可连接的数据库</div></div>
 		<div class="gf-stat"><div class="gf-stat-label">今日执行</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">全部触发方式合计</div></div>
 		<div class="gf-stat"><div class="gf-stat-label">今日成功率</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">成功 / 已完成（成功+失败）</div></div>
+		<div class="gf-stat" id="gf-alert-stat" style="cursor:pointer" title="查看告警中心"><div class="gf-stat-label">未处理告警</div><div class="gf-skeleton gf-skeleton-stat"></div><div class="gf-stat-hint">点击查看告警中心</div></div>
 	</div>
 
 	<div class="gf-grid-2">
@@ -96,6 +97,33 @@
 		return '<div class="gf-empty gf-empty-sm"><div class="gf-empty-icon">◈</div><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p></div>';
 	}
 
+	// 告警卡片：优先用 stats.alerts，缺失时静默请求 summary 补齐；接口未就绪只显示 —，不报错刷屏
+	function alertCardHtml(alerts) {
+		var open = alerts && alerts.openCount != null ? alerts.openCount : null;
+		var today = alerts && alerts.todayCount != null ? alerts.todayCount : null;
+		var value = open == null ? '—' : open;
+		var hint = open == null ? '告警接口未就绪，点击查看告警中心'
+			: (open > 0 ? '今日共 ' + (today == null ? '—' : today) + ' 条，点击处理' : '今日共 ' + (today == null ? '—' : today) + ' 条，一切正常');
+		var style = open > 0 ? ' style="color:var(--gf-danger)"' : '';
+		return '<div class="gf-stat" id="gf-alert-stat" style="cursor:pointer" title="查看告警中心">'
+			+ '<div class="gf-stat-label">未处理告警</div>'
+			+ '<div class="gf-stat-value"' + style + '>' + esc(value) + '</div>'
+			+ '<div class="gf-stat-hint">' + esc(hint) + '</div></div>';
+	}
+	function bindAlertCard() {
+		var card = document.getElementById('gf-alert-stat');
+		if (card) card.addEventListener('click', function () { location.href = 'alerts.html'; });
+	}
+	function loadAlertsFallback() {
+		fetch('alerts/summary', { headers: { 'Accept': 'application/json' } })
+			.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+			.then(function (resp) {
+				var card = document.getElementById('gf-alert-stat');
+				if (card && resp && resp.data) { card.outerHTML = alertCardHtml(resp.data); bindAlertCard(); }
+			})
+			.catch(function () { /* 告警接口未就绪：保持 — 占位 */ });
+	}
+
 	function renderStats(s) {
 		var cards = [
 			{ label: '流程总数', value: num(s.flowTotal), hint: '全部爬虫流程' },
@@ -108,7 +136,9 @@
 			return '<div class="gf-stat"><div class="gf-stat-label">' + c.label + '</div>'
 				+ '<div class="gf-stat-value">' + esc(c.value) + '</div>'
 				+ '<div class="gf-stat-hint">' + c.hint + '</div></div>';
-		}).join('');
+		}).join('') + alertCardHtml(s.alerts);
+		bindAlertCard();
+		if (!s.alerts || s.alerts.openCount == null) loadAlertsFallback();
 	}
 
 	function renderTrend(trend) {

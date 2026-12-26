@@ -501,6 +501,11 @@ function bindToolbarClickAction(editor){
 		editor.execute('copy');
 	}).on('click',".btn-paste",function(){
 		editor.execute('paste');
+	}).on('click',".btn-rubberband",function(){
+		var enabled = !editor.isRubberbandEnabled();
+		editor.setRubberbandEnabled(enabled);
+		$(this).toggleClass('gf-tool-on', enabled);
+		layui.layer.msg(enabled ? '框选已开启：拖拽空白处框选，空格 / 中键拖拽平移' : '框选已关闭：拖拽空白处平移画布', { time : 1600 });
 	}).on('click',".btn-console-xml",function(){
 		console.log(editor.getXML());
 	}).on('click',".btn-edit-xml",function(){
@@ -518,9 +523,139 @@ function bindToolbarClickAction(editor){
 		var socket;
 		var first = true;
 		var filterText = '';
+
+		/* ---- 实时进度：nodeStart/nodeEnd/nodeError 高亮画布节点 + 变量面板 ----
+		   多线程下同一节点可能并发执行，用计数管理：count>0 才算运行中；
+		   出错节点保持红色高亮到重新开始/关闭窗口，方便定位。 */
+		var liveNodes = {};	// nodeId -> { name, count, error }
+		var liveLast = null;	// { name, status, variables } 最近一次节点事件
+		var liveFinished = false;
+		function escHtml(v){
+			return String(v == null ? '' : v).replace(/[&<>"]/g, function(c){
+				return { '&' : '&amp;', '<' : '&lt;', '>' : '&gt;', '"' : '&quot;' }[c];
+			}).replace(/'/g, '&#39;');
+		}
+		function liveCell(nodeId){
+			try { return editor.graph.getModel().getCell(nodeId); } catch(e) { return null; }
+		}
+		function liveOverlayImage(color){
+			var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">'
+				+ '<circle cx="18" cy="18" r="13" fill="' + color + '" stroke="#ffffff" stroke-width="5"/></svg>';
+			return new mxImage('data:image/svg+xml;base64,' + btoa(svg), 18, 18);
+		}
+		// 只改 view state 的描边，不写 model：不进撤销栈、不会被保存进 XML
+		function paintCell(cell, color){
+			var state = editor.graph.view.getState(cell);
+			if(!state) return;
+			state.style = mxUtils.clone(state.style);
+			state.style[mxConstants.STYLE_STROKECOLOR] = color;
+			state.style[mxConstants.STYLE_STROKEWIDTH] = 3;
+			if(state.shape){ state.shape.apply(state); state.shape.redraw(); }
+		}
+		function highlightNode(nodeId, error){
+			var cell = liveCell(nodeId);
+			if(!cell) return;
+			editor.graph.removeCellOverlays(cell);
+			editor.graph.addCellOverlay(cell, new mxCellOverlay(
+				liveOverlayImage(error ? '#dc2626' : '#5e6ad2'),
+				error ? '执行出错' : '执行中',
+				mxConstants.ALIGN_RIGHT, mxConstants.ALIGN_TOP, new mxPoint(-6, 6)));
+			paintCell(cell, error ? '#dc2626' : '#5e6ad2');
+		}
+		function clearNodeHighlight(nodeId){
+			var cell = liveCell(nodeId);
+			if(!cell) return;
+			editor.graph.removeCellOverlays(cell);
+			editor.graph.refresh(cell);	// 按 model 样式恢复描边
+		}
+		function renderLivePanel(){
+			var $nodes = $(".test-window-container .gf-live-nodes");
+			if($nodes.length == 0) return;
+			var chips = [], hasRunning = false, hasError = false;
+			for(var id in liveNodes){
+				var entry = liveNodes[id];
+				if(entry.error){
+					hasError = true;
+					chips.push('<span class="gf-live-chip gf-chip-error">' + escHtml(entry.name) + ' · 出错</span>');
+				}else if(entry.count > 0){
+					hasRunning = true;
+					chips.push('<span class="gf-live-chip">' + escHtml(entry.name) + (entry.count > 1 ? ' ×' + entry.count : '') + '</span>');
+				}
+			}
+			if(!chips.length){
+				chips.push('<span class="gf-live-empty">' + (liveFinished ? '执行完成' : '等待节点执行…') + '</span>');
+			}
+			$nodes.html(chips.join(''));
+			var $dot = $(".test-window-container .gf-live-dot");
+			$dot.attr('class', 'gf-live-dot' + (hasError ? ' gf-error' : (hasRunning ? ' gf-running' : '')));
+			var $vars = $(".test-window-container .gf-live-vars");
+			if(liveLast){
+				var vars = liveLast.variables || {};
+				var keys = Object.keys(vars);
+				var html = '<span class="gf-live-empty">' + escHtml(liveLast.name) + ' ' + escHtml(liveLast.status)
+					+ (keys.length ? ' · 变量：' : ' · 无变量') + '</span>';
+				html += keys.map(function(k){
+					var v = vars[k];
+					var text = (v != null && typeof v == 'object') ? JSON.stringify(v) : String(v == null ? '' : v);
+					return '<span class="gf-live-var"><code>' + escHtml(k) + '</code><span title="' + escHtml(text) + '">' + escHtml(text) + '</span></span>';
+				}).join('');
+				$vars.html(html);
+			}else{
+				$vars.html('');
+			}
+		}
+		function onNodeEvent(eventType, message){
+			message = message || {};
+			var nodeId = message.nodeId;
+			var name = message.nodeName || message.shape || ('节点 ' + nodeId);
+			var entry = liveNodes[nodeId] || (liveNodes[nodeId] = { name : name, count : 0, error : false });
+			entry.name = name;
+			var status;
+			if(eventType == 'nodeStart'){
+				entry.count++;
+				entry.error = false;
+				highlightNode(nodeId, false);
+				status = '执行中';
+			}else if(eventType == 'nodeEnd'){
+				entry.count = Math.max(0, entry.count - 1);
+				if(entry.count == 0 && !entry.error){
+					clearNodeHighlight(nodeId);
+					delete liveNodes[nodeId];
+				}
+				status = '已完成';
+			}else{	// nodeError
+				entry.count = Math.max(0, entry.count - 1);
+				entry.error = true;
+				highlightNode(nodeId, true);
+				status = '执行出错';
+			}
+			liveLast = { name : name, status : status, variables : message.variables || {} };
+			renderLivePanel();
+		}
+		// 结束/停止：清掉运行中高亮，出错节点的红色保留
+		function finishLive(){
+			liveFinished = true;
+			for(var id in liveNodes){
+				if(!liveNodes[id].error){
+					clearNodeHighlight(id);
+					delete liveNodes[id];
+				}else{
+					liveNodes[id].count = 0;
+				}
+			}
+			renderLivePanel();
+		}
+		// 重新开始/关闭窗口：全部恢复
+		function resetLive(){
+			for(var id in liveNodes) clearNodeHighlight(id);
+			liveNodes = {};
+			liveLast = null;
+			liveFinished = false;
+			renderLivePanel();
+		}
 		var testWindowIndex = layui.layer.open({
 			id : 'test-window',
-			content : '<div class="test-window-container"><div class="output-container"><div class="layui-tab layui-tab-fixed layui-tab-brief"><ul class="layui-tab-title"></ul><div class="layui-tab-content"></div></div></div><canvas class="log-container" width="960" height="100"></canvas></div>',
+			content : '<div class="test-window-container"><div class="gf-live-panel"><div class="gf-live-head"><span class="gf-live-dot"></span><b>实时进度</b><span class="gf-live-nodes"><span class="gf-live-empty">等待节点执行…</span></span></div><div class="gf-live-vars"></div></div><div class="output-container"><div class="layui-tab layui-tab-fixed layui-tab-brief"><ul class="layui-tab-title"></ul><div class="layui-tab-content"></div></div></div><canvas class="log-container" width="960" height="100"></canvas></div>',
 			area : ["980px","600px"],
 			shade : 0,
 			title : '测试窗口',
@@ -583,7 +718,9 @@ function bindToolbarClickAction(editor){
 					socket.send(JSON.stringify({
 						eventType : 'stop'
 					}));
+					finishLive();
 				}else{
+					resetLive();
 					socket.send(JSON.stringify({
 						eventType : 'test',
 						message : editor.getXML()
@@ -593,6 +730,7 @@ function bindToolbarClickAction(editor){
 				return false;
 			},
 			end : function(){
+				resetLive();
 				if(socket){
 					socket.close();
 				}
@@ -635,6 +773,9 @@ function bindToolbarClickAction(editor){
 						var message = event.message;
 						if(eventType == 'finish'){
 							$("#layui-layer" + testWindowIndex).find('.layui-layer-btn3').html('重新开始');
+							finishLive();
+						}else if(eventType == 'nodeStart' || eventType == 'nodeEnd' || eventType == 'nodeError'){
+							onNodeEvent(eventType, message);
 						}else if(eventType == 'output'){
 							var tableId = 'output-' + message.nodeId;
 							var $table = $('#' + tableId);

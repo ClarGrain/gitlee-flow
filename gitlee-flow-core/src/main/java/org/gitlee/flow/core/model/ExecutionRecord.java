@@ -58,6 +58,11 @@ public class ExecutionRecord {
 	@Column(name = "error_message")
 	private String errorMessage;
 
+	/** 输出数据质量报告 JSON（DataQualityService 计算）：rowCount/fieldCount/duplicateRate/fields[...] */
+	@Lob
+	@Column(name = "quality_json")
+	private String qualityJson;
+
 	@Column(name = "create_date")
 	private Date createDate;
 
@@ -81,6 +86,8 @@ public class ExecutionRecord {
 	public void setOutputCount(Integer outputCount) { this.outputCount = outputCount; }
 	public String getErrorMessage() { return errorMessage; }
 	public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
+	public String getQualityJson() { return qualityJson; }
+	public void setQualityJson(String qualityJson) { this.qualityJson = qualityJson; }
 	public Date getCreateDate() { return createDate; }
 	public void setCreateDate(Date createDate) { this.createDate = createDate; }
 }

@@ -126,4 +126,13 @@ public class GitleeContext extends HashMap<String, Object>{
 	public void log(GitleeLog log){
 		
 	}
+
+	/**
+	 * 节点实时进度事件（可重写，默认空实现）。
+	 * type: nodeStart（executor 执行前）/ nodeEnd（执行成功后）/ nodeError（执行异常）；
+	 * variables 为该节点当前变量（实现方如需外发应先做快照截断，见 VariableSnapshot）。
+	 * 事件回调异常不应影响流程执行，调用方已兜底。
+	 */
+	public void nodeEvent(String type, GitleeNode node, Map<String, Object> variables){
+	}
 }

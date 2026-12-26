@@ -148,3 +148,32 @@ html,body{width:100%;height:100%;overflow:hidden;
   .toolbar-container .gf-editor-brand{display:none}
   .main-container .resize-container{right:264px}
 }
+
+/* 工具栏开关态（框选） */
+.toolbar-container ul li.gf-tool-on{background:#eef0fc;color:#5e6ad2;font-weight:600;box-shadow:inset 0 0 0 1px #d9def5}
+.toolbar-container ul li.gf-tool-on:hover{background:#e3e7fa;color:#4c58c4}
+.editor-container.gf-panning{cursor:grab}
+.editor-container.gf-panning:active{cursor:grabbing}
+
+/* 测试窗口：实时节点 / 变量面板 */
+.gf-live-panel{border:1px solid #e9e9ec;border-radius:10px;background:#fff;padding:10px 14px;margin:10px 0}
+.gf-live-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12.5px;color:#71717a}
+.gf-live-head b{font-size:13px;color:#18181b;font-weight:650}
+.gf-live-dot{width:8px;height:8px;border-radius:50%;background:#d4d4d8;flex:none}
+.gf-live-dot.gf-running{background:#16a34a;animation:gf-live-pulse 1.1s ease-in-out infinite}
+.gf-live-dot.gf-error{background:#dc2626}
+@keyframes gf-live-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.gf-live-nodes{display:inline-flex;gap:6px;flex-wrap:wrap}
+.gf-live-chip{display:inline-block;padding:1px 9px;border-radius:99px;background:#eef0fc;color:#5e6ad2;
+  font-size:12px;font-weight:600;line-height:20px;border:1px solid #d9def5}
+.gf-live-chip.gf-chip-error{background:#fef2f2;color:#dc2626;border-color:#fecaca}
+.gf-live-chip.gf-chip-done{background:#f0fdf4;color:#16a34a;border-color:#bbf7d0}
+.gf-live-vars{margin-top:9px;display:flex;flex-wrap:wrap;gap:6px;max-height:66px;overflow-y:auto}
+.gf-live-vars:empty{display:none}
+.gf-live-var{display:inline-flex;gap:6px;align-items:baseline;max-width:100%;padding:2px 9px;border-radius:7px;
+  background:#fafafa;border:1px solid #f0f0f2;font-size:12px;line-height:20px}
+.gf-live-var code{font-family:ui-monospace,Menlo,Consolas,monospace;color:#5e6ad2;font-weight:650;flex:none}
+.gf-live-var span{color:#3f3f46;font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+.gf-live-empty{font-size:12px;color:#a1a1aa}
+#test-window{overflow-y:auto}
+.gf-live-vars{max-height:48px}

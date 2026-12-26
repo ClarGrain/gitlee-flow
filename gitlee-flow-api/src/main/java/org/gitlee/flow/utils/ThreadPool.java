@@ -21,8 +21,16 @@ public class ThreadPool implements Runnable{
 	private boolean running = true;
 	
 	private ThreadPool(int nThreads){
+		this(nThreads, 0);
+	}
+
+	/**
+	 * @param queueCapacity 待执行任务队列容量（有界，满时 submit 阻塞形成背压）；
+	 *                      &lt;=0 时自动取 nThreads*8（原行为）
+	 */
+	private ThreadPool(int nThreads, int queueCapacity){
 		executingQueue = new LinkedBlockingQueue<>();
-		threadQueue = new LinkedBlockingQueue<>(nThreads << 3);
+		threadQueue = new LinkedBlockingQueue<>(queueCapacity > 0 ? queueCapacity : Math.max(8, nThreads << 3));
 		//实际线程数=提交任务线程+线程数
 		this.executor = new ThreadPoolExecutor(nThreads + 1, nThreads + 1, 60, TimeUnit.SECONDS,new LinkedBlockingQueue<>());
 		this.executor.submit(this);
@@ -30,6 +38,10 @@ public class ThreadPool implements Runnable{
 	
 	public static ThreadPool create(int nThreads){
 		return new ThreadPool(nThreads);
+	}
+
+	public static ThreadPool create(int nThreads, int queueCapacity){
+		return new ThreadPool(nThreads, queueCapacity);
 	}
 	
 	public void submit(Runnable runnable){

@@ -1,0 +1,6 @@
+# 插件示例（本文件仅说明，不注册任何实现）：
+# 第三方插件 jar 在自己的 META-INF/services/org.gitlee.flow.executor.FunctionExtension
+# 中每行写一个实现类全名（公开无参构造），例如：
+# com.example.MyFunctionExtension
+# 实现 support() 返回要扩展的类型，扩展方法为 public static、首参为该类型。
+# 与 Spring bean 同 support 类型时 Spring 优先，插件不覆盖。

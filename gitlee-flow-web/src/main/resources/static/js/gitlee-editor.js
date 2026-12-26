@@ -10,6 +10,14 @@ JsonProperty.prototype.set = function(key,value){
 JsonProperty.prototype.get = function(key){
 	return this.object[key]
 }
+// 事件目标是否为文本输入控件（此时快捷键/空格平移应让给输入本身）
+function gfIsTextInputTarget(target){
+	if(!target) return false;
+	var tag = target.tagName;
+	if(tag == 'INPUT' || tag == 'TEXTAREA' || tag == 'SELECT' || target.isContentEditable) return true;
+	var cls = target.className && target.className.baseVal !== undefined ? target.className.baseVal : target.className;
+	return !!(cls && String(cls).indexOf('CodeMirror') > -1);
+}
 function GitleeEditor(options){
 	options = options || {};
 	var emptyFunction = function(){}
@@ -31,14 +39,32 @@ function GitleeEditor(options){
 		//配置样式
 		this.configureStylesheet();
 		this.keyHandler = new mxKeyHandler(this.graph);
+		this.shiftControlKeys = {};	// Ctrl+Shift+<key> 专用绑定（如 Ctrl+Shift+Z 重做）
+		var self = this;
 		this.keyHandler.getFunction = function(evt) {
 			if (evt != null)
 			{
-				return (mxEvent.isControlDown(evt) || (mxClient.IS_MAC && evt.metaKey)) ? this.controlKeys[evt.keyCode] : this.normalKeys[evt.keyCode];
+				var ctrl = mxEvent.isControlDown(evt) || (mxClient.IS_MAC && evt.metaKey);
+				if (ctrl && evt.shiftKey && self.shiftControlKeys[evt.keyCode]) {
+					return self.shiftControlKeys[evt.keyCode];
+				}
+				return ctrl ? this.controlKeys[evt.keyCode] : this.normalKeys[evt.keyCode];
 			}
 			return null;
 		}
+		// 在属性面板输入框里打字时，Delete/Ctrl+Z 等应作用于文本而非画布
+		this.keyHandler.isEventIgnored = function(evt) {
+			return gfIsTextInputTarget(evt.target || evt.srcElement) || self.graph.isEditing();
+		};
 		this.bindKeyAction();
+		this.initRubberbandAndPanning();
+		// Esc 取消选择（mxKeyHandler 对 Esc 只发 ESCAPE 事件，这里接住清选）
+		this.graph.addListener(mxEvent.ESCAPE, function(sender, evt){
+			if (self._suppressEscapeClear) return;
+			var e = evt.getProperty('event');
+			if (e && gfIsTextInputTarget(e.target || e.srcElement)) return;
+			self.graph.clearSelection();
+		});
 		var _this = this;
 		//选择节点事件
 		this.graph.getSelectionModel().addListener(mxEvent.CHANGE,function(sender,evt){
@@ -73,8 +99,105 @@ GitleeEditor.prototype.bindKeyAction = function(){
 		$(".btn-test").click();
 	});*/
 	this.keyHandler.bindControlKey(65,function(){	// Ctrl+A
-		editor.execute('selectAll');
+		_this.execute('selectAll');
 	});
+	this.shiftControlKeys[90] = function(){	// Ctrl+Shift+Z 重做
+		_this.execute('redo');
+	};
+	this.keyHandler.bindControlKey(68,function(){	// Ctrl+D 复制节点（duplicate，偏移粘贴一份）
+		_this.duplicateSelectedCells();
+	});
+}
+GitleeEditor.prototype.duplicateSelectedCells = function(){
+	var selected = this.graph.getSelectionCells() || [];
+	var selectedSet = {};
+	for(var i = 0;i < selected.length;i++) selectedSet[selected[i].getId()] = true;
+	var cells = [];
+	for(var i = 0;i < selected.length;i++){
+		var cell = selected[i];
+		if(cell.isVertex()){
+			if(cell.data && cell.data.get && cell.data.get('shape') == 'start') continue;	// 开始节点不可复制
+			cells.push(cell);
+		}else if(cell.isEdge()){
+			// 只复制两端都在选区内的连线，避免悬空边
+			var source = cell.getTerminal(true), target = cell.getTerminal(false);
+			if(source && target && selectedSet[source.getId()] && selectedSet[target.getId()]) cells.push(cell);
+		}
+	}
+	if(cells.length == 0) return;
+	var clones = this.graph.importCells(cells, 24, 24, this.graph.getDefaultParent());
+	// 深拷贝节点配置，避免副本与原件共享同一份 data
+	for(var i = 0;i < clones.length;i++){
+		if(clones[i].data && clones[i].data.object){
+			clones[i].data = new JsonProperty(JSON.parse(JSON.stringify(clones[i].data.object)));
+		}
+	}
+	this.graph.setSelectionCells(clones);
+}
+// 框选（mxRubberband）+ 平移：默认左键拖空白处框选，按住空格或中键拖拽平移；
+// 关闭框选时左键拖空白处改为平移。拖节点/连线不受影响（框选仅在空白处启动）。
+GitleeEditor.prototype.initRubberbandAndPanning = function(){
+	var _this = this;
+	var graph = this.graph;
+	this.rubberbandEnabled = true;
+	this._spacePanning = false;
+	this._middlePanning = false;
+	this.rubberband = new mxRubberband(graph);
+	var applyState = function(){
+		_this.rubberband.setEnabled(_this.rubberbandEnabled && !_this._spacePanning && !_this._middlePanning);
+		graph.panningHandler.useLeftButtonForPanning = !_this.rubberbandEnabled;
+	};
+	this._applyRubberbandState = applyState;
+	applyState();
+	var origTrigger = graph.panningHandler.isPanningTrigger;
+	graph.panningHandler.isPanningTrigger = function(me){
+		var e = me.getEvent();
+		if(e && (e.button == 1 || (_this._spacePanning && mxEvent.isLeftMouseButton(e)))) return true;
+		return origTrigger.call(graph.panningHandler, me);
+	};
+	var setHandlersEnabled = function(enabled){
+		if(graph.graphHandler) graph.graphHandler.setEnabled(enabled);
+		if(graph.connectionHandler) graph.connectionHandler.setEnabled(enabled);
+	};
+	document.addEventListener('keydown', function(e){
+		if(e.keyCode != 32 || e.repeat || gfIsTextInputTarget(e.target)) return;
+		_this._spacePanning = true;
+		setHandlersEnabled(false);
+		applyState();
+		if(graph.container) graph.container.classList.add('gf-panning');
+		e.preventDefault();	// 防止页面滚动
+	});
+	var endSpace = function(){
+		if(!_this._spacePanning) return;
+		_this._spacePanning = false;
+		setHandlersEnabled(true);
+		applyState();
+		if(graph.container) graph.container.classList.remove('gf-panning');
+	};
+	document.addEventListener('keyup', function(e){ if(e.keyCode == 32) endSpace(); });
+	window.addEventListener('blur', endSpace);
+	if(graph.container){
+		graph.container.addEventListener('mousedown', function(e){
+			if(e.button != 1) return;
+			_this._middlePanning = true;
+			setHandlersEnabled(false);
+			applyState();
+			e.preventDefault();	// 防止中键自动滚动
+		}, true);
+	}
+	document.addEventListener('mouseup', function(e){
+		if(e.button != 1 || !_this._middlePanning) return;
+		_this._middlePanning = false;
+		if(!_this._spacePanning) setHandlersEnabled(true);
+		applyState();
+	});
+}
+GitleeEditor.prototype.setRubberbandEnabled = function(enabled){
+	this.rubberbandEnabled = !!enabled;
+	if(this._applyRubberbandState) this._applyRubberbandState();
+}
+GitleeEditor.prototype.isRubberbandEnabled = function(){
+	return !!this.rubberbandEnabled;
 }
 GitleeEditor.prototype.configureStylesheet = function(){
 	var style = new Object();
@@ -91,7 +214,8 @@ GitleeEditor.prototype.configureStylesheet = function(){
 	this.graph.alternateEdgeStyle = 'elbow=vertical';
 }
 GitleeEditor.prototype.deleteSelectCells = function(){
-	this.graph.escape();
+	this._suppressEscapeClear = true;	// 此处 escape 仅为取消拖拽/编辑，不能清掉待删选区
+	try{ this.graph.escape(); }finally{ this._suppressEscapeClear = false; }
 	var selectCells = this.graph.getDeletableCells(this.graph.getSelectionCells());
 	if (selectCells != null && selectCells.length > 0){
 		var cells = [];

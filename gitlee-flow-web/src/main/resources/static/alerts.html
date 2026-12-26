@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>告警中心</title>
+	<link rel="stylesheet" href="js/layui/css/layui.css" />
+	<link rel="stylesheet" href="css/layui-blue.css" />
+	<link rel="stylesheet" href="css/modern.css" />
+	<script type="text/javascript" src="js/layui/layui.all.js"></script>
+	<style>
+		.gf-alert-open{color:var(--gf-danger)}
+		.gf-alert-msg{white-space:normal;word-break:break-all;line-height:1.55;min-width:220px}
+		.gf-alert-webhook{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+		.gf-alert-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:14px 10px 6px;font-size:13px;color:var(--gf-muted)}
+		.gf-alert-pager .layui-btn[disabled]{opacity:.45;pointer-events:none}
+		.gf-rule-form{padding:24px 28px 8px}
+		.gf-rule-form .layui-form-label{width:104px}
+		.gf-rule-form .layui-input-block{margin-left:118px}
+		.gf-threshold-wrap{display:flex;align-items:center;gap:9px}
+		.gf-threshold-wrap .layui-input{flex:1}
+		.gf-threshold-unit{flex:none;font-size:13px;color:var(--gf-muted);min-width:26px}
+		.gf-form-hint{font-size:12px;color:var(--gf-faint);line-height:1.65;margin-top:6px}
+		.gf-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+		@media (max-width:640px){
+			.gf-form-grid{grid-template-columns:1fr}
+			.gf-rule-form{padding:18px 16px 4px}
+			.gf-rule-form .layui-form-label{width:86px}
+			.gf-rule-form .layui-input-block{margin-left:96px}
+		}
+	</style>
+</head>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div><div class="gf-page-title">告警中心</div><div class="gf-page-sub">失败率 / 连续失败规则监控，触发后通过 Webhook 通知并在此确认处理</div></div>
+		<div class="gf-head-actions">
+			<button class="layui-btn" id="gf-refresh" type="button">刷新</button>
+			<button class="layui-btn layui-btn-normal" id="gf-new-rule" type="button"><i class="layui-icon">&#xe654;</i>新建规则</button>
+		</div>
+	</div>
+
+	<div class="gf-demo-banner" id="gf-api-banner" style="display:none">
+		<span>⚠</span>
+		<span><b>告警接口尚未就绪</b>：<code>/alerts/*</code> 暂时不可用，下方数据为空，接口上线后刷新即可显示。</span>
+	</div>
+
+	<div class="gf-stat-row">
+		<div class="gf-stat"><div class="gf-stat-label">未处理告警</div><div class="gf-stat-value" id="stat-open">—</div><div class="gf-stat-hint">等待确认的告警记录</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">今日告警</div><div class="gf-stat-value" id="stat-today">—</div><div class="gf-stat-hint">今天触发的告警总数</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">告警规则</div><div class="gf-stat-value" id="stat-rules">—</div><div class="gf-stat-hint" id="stat-rules-hint">全部规则</div></div>
+		<div class="gf-stat"><div class="gf-stat-label">启用中规则</div><div class="gf-stat-value" id="stat-rules-enabled">—</div><div class="gf-stat-hint">正在监控的规则</div></div>
+	</div>
+
+	<div class="gf-card" style="margin-bottom:20px">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">告警规则</div><div class="gf-section-sub">按流程或全部流程监控，冷却时间内不重复触发同一规则</div></div>
+		</div>
+		<div class="gf-table-wrap">
+			<table class="gf-table">
+				<thead><tr>
+					<th>规则名称</th><th>监控流程</th><th>类型</th><th>阈值</th><th>窗口 / 最少样本</th>
+					<th>Webhook</th><th>冷却</th><th>启用</th><th>创建时间</th><th style="text-align:right">操作</th>
+				</tr></thead>
+				<tbody id="rules-body">
+					<tr><td colspan="10"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+
+	<div class="gf-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">告警记录</div><div class="gf-section-sub">规则触发后生成的告警，确认后不再计入未处理</div></div>
+			<div class="gf-segmented" id="gf-record-status" role="group" aria-label="告警状态筛选">
+				<button type="button" class="gf-on" data-status="">全部</button>
+				<button type="button" data-status="OPEN">未处理</button>
+				<button type="button" data-status="ACK">已确认</button>
+			</div>
+		</div>
+		<div class="gf-table-wrap">
+			<table class="gf-table">
+				<thead><tr>
+					<th>级别</th><th>规则</th><th>流程</th><th>告警内容</th><th>状态</th><th>已通知</th><th>触发时间</th><th style="text-align:right">操作</th>
+				</tr></thead>
+				<tbody id="records-body">
+					<tr><td colspan="8"><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div><div class="gf-skeleton gf-skeleton-row"></div></td></tr>
+				</tbody>
+			</table>
+		</div>
+		<div class="gf-alert-pager">
+			<span id="records-total"></span>
+			<button class="layui-btn layui-btn-sm" id="records-prev" type="button">上一页</button>
+			<span id="records-page"></span>
+			<button class="layui-btn layui-btn-sm" id="records-next" type="button">下一页</button>
+		</div>
+	</div>
+</div>
+
+<script>
+(function () {
+	var $ = layui.$;
+	var TYPE_LABELS = { FAILURE_RATE: '失败率', CONSECUTIVE_FAILURES: '连续失败' };
+	var LEVEL_LABELS = { CRITICAL: '严重', HIGH: '高', WARNING: '警告', WARN: '警告', INFO: '提示', ERROR: '错误' };
+	var rules = [];
+	var flowNames = {};	// flowId -> 流程名称（来自流程列表，用于展示与表单下拉）
+	var flows = [];
+	var recordFilter = { status: '', page: 1, limit: 10, total: 0 };
+	var apiDown = false;
+
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"]/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+		}).replace(/'/g, '&#39;');
+	}
+	function beanOk(resp) { return !resp || resp.code == null || resp.code == 1 || resp.code == 0; }
+	function beanMsg(resp, fallback) { return (resp && (resp.message || resp.msg)) || fallback; }
+	function setText(id, v) { document.getElementById(id).textContent = v; }
+	function emptyRow(colspan, title, text) {
+		return '<tr><td colspan="' + colspan + '" style="white-space:normal"><div class="gf-empty gf-empty-sm">'
+			+ '<div class="gf-empty-icon">◈</div><h3>' + esc(title) + '</h3><p>' + esc(text) + '</p></div></td></tr>';
+	}
+	// 接口不可用时只显示一次横幅，不弹层刷屏
+	function markApiDown() {
+		apiDown = true;
+		document.getElementById('gf-api-banner').style.display = 'flex';
+	}
+	function fetchJson(url, options) {
+		return fetch(url, options).then(function (r) {
+			if (!r.ok) throw new Error('HTTP ' + r.status);
+			return r.json();
+		});
+	}
+	function postForm(url, params) {
+		var body = new URLSearchParams();
+		Object.keys(params).forEach(function (k) {
+			if (params[k] != null && params[k] !== '') body.append(k, params[k]);
+		});
+		return fetchJson(url, {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+			body: body.toString()
+		});
+	}
+	// 失败率阈值：后端按百分比存储（如 50 表示 50%），界面同样按百分比展示/录入。
+	function rateToPercent(v) {
+		if (v == null || isNaN(v)) return null;
+		return v;
+	}
+	function fmtThreshold(rule) {
+		if (rule.type === 'FAILURE_RATE') {
+			var pct = rateToPercent(rule.threshold);
+			return pct == null ? '—' : '≥ ' + pct + '%';
+		}
+		return rule.threshold == null ? '—' : '≥ ' + rule.threshold + ' 次';
+	}
+	function flowLabel(flowId) {
+		if (flowId == null || flowId === '') return '全部流程';
+		return flowNames[flowId] || ('流程 #' + flowId);
+	}
+	function isEnabled(rule) { return String(rule.enabled) === '1' || rule.enabled === true; }
+	function isNotified(v) { return v === true || String(v) === '1' || String(v).toLowerCase() === 'true'; }
+
+	/* ---------- 顶部统计 ---------- */
+	function loadSummary() {
+		return fetchJson('alerts/summary').then(function (resp) {
+			var s = (resp && resp.data) || {};
+			var open = document.getElementById('stat-open');
+			open.textContent = s.openCount == null ? '—' : s.openCount;
+			open.className = 'gf-stat-value' + (s.openCount > 0 ? ' gf-alert-open' : '');
+			setText('stat-today', s.todayCount == null ? '—' : s.todayCount);
+		}).catch(function () {
+			markApiDown();
+			setText('stat-open', '—');
+			setText('stat-today', '—');
+		});
+	}
+
+	/* ---------- 流程列表（名称映射 + 表单下拉，失败不影响告警本身） ---------- */
+	function loadFlows() {
+		return fetchJson('gitlee/list?page=1&limit=200').then(function (page) {
+			flows = (page && page.content) || [];
+			flowNames = {};
+			flows.forEach(function (f) { flowNames[f.id] = f.name; });
+		}).catch(function () { flows = []; flowNames = {}; });
+	}
+
+	/* ---------- 规则列表 ---------- */
+	function renderRules() {
+		var body = document.getElementById('rules-body');
+		setText('stat-rules', rules.length);
+		setText('stat-rules-enabled', rules.filter(isEnabled).length);
+		if (!rules.length) {
+			body.innerHTML = emptyRow(10, '暂无告警规则', '点击右上角「新建规则」，为流程配置失败率或连续失败告警。');
+			return;
+		}
+		body.innerHTML = rules.map(function (r) {
+			var windowText = r.type === 'FAILURE_RATE'
+				? ((r.windowMinutes == null ? '—' : r.windowMinutes + ' 分钟') + ' / ' + (r.minSamples == null ? '—' : '≥' + r.minSamples + ' 次'))
+				: '—';
+			return '<tr>'
+				+ '<td class="gf-cell-strong">' + esc(r.name || '未命名规则') + '</td>'
+				+ '<td>' + esc(flowLabel(r.flowId)) + '</td>'
+				+ '<td><span class="gf-badge ' + (r.type === 'FAILURE_RATE' ? 'gf-badge-running' : 'gf-badge-failed') + '">' + esc(TYPE_LABELS[r.type] || r.type || '—') + '</span></td>'
+				+ '<td>' + esc(fmtThreshold(r)) + '</td>'
+				+ '<td class="gf-muted">' + esc(windowText) + '</td>'
+				+ '<td class="gf-muted gf-alert-webhook" title="' + esc(r.webhookUrl || '') + '">' + esc(r.webhookUrl || '未配置') + '</td>'
+				+ '<td class="gf-muted">' + esc(r.cooldownMinutes == null ? '—' : r.cooldownMinutes + ' 分钟') + '</td>'
+				+ '<td><input type="checkbox" class="gf-rule-switch" data-id="' + esc(r.id) + '" lay-skin="switch" lay-text="开|关" ' + (isEnabled(r) ? 'checked' : '') + '></td>'
+				+ '<td class="gf-muted">' + esc(r.createDate || '—') + '</td>'
+				+ '<td style="text-align:right;white-space:nowrap">'
+				+ '<button type="button" class="layui-btn layui-btn-sm gf-rule-edit" data-id="' + esc(r.id) + '">编辑</button>'
+				+ '<button type="button" class="layui-btn layui-btn-sm layui-btn-danger gf-rule-remove" data-id="' + esc(r.id) + '">删除</button>'
+				+ '</td></tr>';
+		}).join('');
+		layui.form.render('checkbox');
+	}
+	function loadRules() {
+		return fetchJson('alerts/rules').then(function (resp) {
+			rules = (resp && resp.data) || [];
+			renderRules();
+		}).catch(function () {
+			markApiDown();
+			rules = [];
+			setText('stat-rules', '—');
+			setText('stat-rules-enabled', '—');
+			document.getElementById('rules-body').innerHTML = emptyRow(10, '规则加载失败', '告警接口尚未就绪或暂时不可用，稍后刷新重试。');
+		});
+	}
+	function findRule(id) {
+		for (var i = 0; i < rules.length; i++) if (String(rules[i].id) === String(id)) return rules[i];
+		return null;
+	}
+	// 保存（含启停切换）：表单参数与规则字段同名
+	function saveRule(params, done) {
+		postForm('alerts/rules/save', params).then(function (resp) {
+			if (!beanOk(resp)) throw new Error(beanMsg(resp, '保存失败'));
+			done && done(true);
+			loadRules(); loadSummary();
+		}).catch(function (e) {
+			layui.layer.msg('保存失败：' + e.message);
+			done && done(false);
+		});
+	}
+	function ruleParams(rule, overrides) {
+		var p = {
+			id: rule.id, name: rule.name, flowId: rule.flowId, type: rule.type,
+			threshold: rule.threshold, windowMinutes: rule.windowMinutes, minSamples: rule.minSamples,
+			webhookUrl: rule.webhookUrl, enabled: isEnabled(rule) ? '1' : '0',
+			cooldownMinutes: rule.cooldownMinutes
+		};
+		Object.keys(overrides || {}).forEach(function (k) { p[k] = overrides[k]; });
+		return p;
+	}
+
+	/* ---------- 新建 / 编辑表单 ---------- */
+	function openRuleForm(rule) {
+		var isEdit = !!rule;
+		rule = rule || { type: 'FAILURE_RATE', windowMinutes: 60, minSamples: 5, cooldownMinutes: 30, enabled: '1' };
+		var flowOptions = '<option value="">全部流程</option>' + flows.map(function (f) {
+			return '<option value="' + esc(f.id) + '"' + (String(rule.flowId) === String(f.id) ? ' selected' : '') + '>' + esc(f.name) + '</option>';
+		}).join('');
+		var thresholdValue = rule.type === 'FAILURE_RATE'
+			? (rateToPercent(rule.threshold) == null ? 50 : rateToPercent(rule.threshold))
+			: (rule.threshold == null ? 3 : rule.threshold);
+		var html = '<form class="layui-form gf-rule-form" id="gf-rule-form">'
+			+ '<input type="hidden" name="id" value="' + esc(rule.id || '') + '">'
+			+ '<div class="layui-form-item"><label class="layui-form-label">规则名称</label><div class="layui-input-block">'
+			+ '<input type="text" name="name" class="layui-input" placeholder="如：核心流程失败率过高" maxlength="100" value="' + esc(rule.name || '') + '"></div></div>'
+			+ '<div class="gf-form-grid">'
+			+ '<div class="layui-form-item"><label class="layui-form-label">监控流程</label><div class="layui-input-block">'
+			+ '<select name="flowId">' + flowOptions + '</select></div></div>'
+			+ '<div class="layui-form-item"><label class="layui-form-label">规则类型</label><div class="layui-input-block">'
+			+ '<select name="type" lay-filter="gf-rule-type">'
+			+ '<option value="FAILURE_RATE"' + (rule.type === 'FAILURE_RATE' ? ' selected' : '') + '>失败率</option>'
+			+ '<option value="CONSECUTIVE_FAILURES"' + (rule.type === 'CONSECUTIVE_FAILURES' ? ' selected' : '') + '>连续失败</option>'
+			+ '</select></div></div>'
+			+ '</div>'
+			+ '<div class="layui-form-item"><label class="layui-form-label">触发阈值</label><div class="layui-input-block">'
+			+ '<div class="gf-threshold-wrap"><input type="number" name="threshold" class="layui-input" step="any" min="0" value="' + esc(thresholdValue) + '">'
+			+ '<span class="gf-threshold-unit" id="gf-threshold-unit"></span></div>'
+			+ '<div class="gf-form-hint" id="gf-threshold-hint"></div></div></div>'
+			+ '<div class="gf-form-grid" id="gf-window-fields">'
+			+ '<div class="layui-form-item"><label class="layui-form-label">统计窗口</label><div class="layui-input-block">'
+			+ '<div class="gf-threshold-wrap"><input type="number" name="windowMinutes" class="layui-input" min="1" step="1" value="' + esc(rule.windowMinutes == null ? 60 : rule.windowMinutes) + '"><span class="gf-threshold-unit">分钟</span></div></div></div>'
+			+ '<div class="layui-form-item"><label class="layui-form-label">最少样本</label><div class="layui-input-block">'
+			+ '<div class="gf-threshold-wrap"><input type="number" name="minSamples" class="layui-input" min="1" step="1" value="' + esc(rule.minSamples == null ? 5 : rule.minSamples) + '"><span class="gf-threshold-unit">次</span></div></div></div>'
+			+ '</div>'
+			+ '<div class="layui-form-item"><label class="layui-form-label">Webhook</label><div class="layui-input-block">'
+			+ '<input type="text" name="webhookUrl" class="layui-input" placeholder="https://…（触发时 POST 通知，可留空）" value="' + esc(rule.webhookUrl || '') + '"></div></div>'
+			+ '<div class="gf-form-grid">'
+			+ '<div class="layui-form-item"><label class="layui-form-label">冷却时间</label><div class="layui-input-block">'
+			+ '<div class="gf-threshold-wrap"><input type="number" name="cooldownMinutes" class="layui-input" min="0" step="1" value="' + esc(rule.cooldownMinutes == null ? 30 : rule.cooldownMinutes) + '"><span class="gf-threshold-unit">分钟</span></div></div></div>'
+			+ '<div class="layui-form-item"><label class="layui-form-label">启用规则</label><div class="layui-input-block">'
+			+ '<input type="checkbox" name="enabled" lay-skin="switch" lay-text="开|关" ' + (isEnabled(rule) ? 'checked' : '') + '></div></div>'
+			+ '</div>'
+			+ '</form>';
+
+		layui.layer.open({
+			type: 1,
+			title: isEdit ? '编辑告警规则' : '新建告警规则',
+			area: [Math.min(620, window.innerWidth - 24) + 'px', 'auto'],
+			maxHeight: window.innerHeight - 32,
+			content: html,
+			btn: ['保存', '取消'],
+			success: function () {
+				layui.form.render();
+				updateTypeHints(rule.type);
+			},
+			yes: function (index) {
+				var form = document.getElementById('gf-rule-form');
+				var get = function (name) { return form.elements[name] ? form.elements[name].value.trim() : ''; };
+				var name = get('name'), type = get('type');
+				var thresholdInput = parseFloat(get('threshold'));
+				if (!name) { layui.layer.msg('请填写规则名称'); return; }
+				if (isNaN(thresholdInput) || thresholdInput <= 0) { layui.layer.msg('阈值必须大于 0'); return; }
+				if (type === 'FAILURE_RATE' && thresholdInput > 100) { layui.layer.msg('失败率阈值不能超过 100%'); return; }
+				if (type === 'CONSECUTIVE_FAILURES' && Math.floor(thresholdInput) !== thresholdInput) { layui.layer.msg('连续失败阈值须为整数次数'); return; }
+				var webhookUrl = get('webhookUrl');
+				if (webhookUrl && !/^https?:\/\//i.test(webhookUrl)) { layui.layer.msg('Webhook 须以 http:// 或 https:// 开头'); return; }
+				saveRule({
+					id: get('id') || null,
+					name: name,
+					flowId: get('flowId') || null,
+					type: type,
+					// 失败率：界面填百分比，提交 0~1 小数；连续失败：提交次数
+					threshold: thresholdInput,
+					windowMinutes: get('windowMinutes') || null,
+					minSamples: get('minSamples') || null,
+					webhookUrl: webhookUrl || null,
+					enabled: form.elements['enabled'].checked ? '1' : '0',
+					cooldownMinutes: get('cooldownMinutes') || null
+				}, function (ok) {
+					if (ok) { layui.layer.close(index); layui.layer.msg('保存成功', { time: 800 }); }
+				});
+			}
+		});
+	}
+	// 类型切换时更新阈值单位与说明；连续失败不需要统计窗口/最少样本
+	function updateTypeHints(type) {
+		var unit = document.getElementById('gf-threshold-unit');
+		var hint = document.getElementById('gf-threshold-hint');
+		var windowFields = document.getElementById('gf-window-fields');
+		if (!unit) return;
+		if (type === 'FAILURE_RATE') {
+			unit.textContent = '%';
+			hint.textContent = '统计窗口内失败率达到该百分比时触发（需同时满足最少样本数）。';
+			if (windowFields) windowFields.style.display = '';
+		} else {
+			unit.textContent = '次';
+			hint.textContent = '同一流程连续失败达到该次数时触发。';
+			if (windowFields) windowFields.style.display = 'none';
+		}
+	}
+	layui.form.on('select(gf-rule-type)', function (data) {
+		updateTypeHints(data.value);
+		var input = document.querySelector('#gf-rule-form [name=threshold]');
+		if (input) input.value = data.value === 'FAILURE_RATE' ? 50 : 3;
+	});
+
+	/* ---------- 告警记录 ---------- */
+	function levelBadge(level) {
+		var key = String(level || '').toUpperCase();
+		var cls = (key === 'CRITICAL' || key === 'HIGH' || key === 'ERROR') ? 'gf-badge-failed'
+			: (key === 'INFO' ? 'gf-badge-muted' : 'gf-badge-running');
+		return '<span class="gf-badge ' + cls + '">' + esc(LEVEL_LABELS[key] || level || '警告') + '</span>';
+	}
+	function renderRecords(rows) {
+		var body = document.getElementById('records-body');
+		if (!rows.length) {
+			body.innerHTML = emptyRow(8, '暂无告警记录', recordFilter.status === 'OPEN' ? '没有未处理的告警，一切正常。' : '规则触发后，告警会出现在这里。');
+		} else {
+			body.innerHTML = rows.map(function (r) {
+				var open = String(r.status || '').toUpperCase() === 'OPEN';
+				return '<tr>'
+					+ '<td>' + levelBadge(r.level) + '</td>'
+					+ '<td class="gf-cell-strong">' + esc(r.ruleName || '—') + '</td>'
+					+ '<td>' + esc(r.flowName || '—') + '</td>'
+					+ '<td class="gf-alert-msg">' + esc(r.message || '—') + '</td>'
+					+ '<td><span class="gf-badge ' + (open ? 'gf-badge-failed' : 'gf-badge-success') + '">' + (open ? '未处理' : '已确认') + '</span></td>'
+					+ '<td class="gf-muted">' + (isNotified(r.notified) ? '是' : '否') + '</td>'
+					+ '<td class="gf-muted">' + esc(r.createDate || '—') + '</td>'
+					+ '<td style="text-align:right">' + (open
+						? '<button type="button" class="layui-btn layui-btn-sm gf-record-ack" data-id="' + esc(r.id) + '">确认</button>'
+						: '<span class="gf-muted">—</span>') + '</td>'
+					+ '</tr>';
+			}).join('');
+		}
+		var pages = Math.max(1, Math.ceil(recordFilter.total / recordFilter.limit));
+		setText('records-total', '共 ' + recordFilter.total + ' 条');
+		setText('records-page', recordFilter.page + ' / ' + pages);
+		document.getElementById('records-prev').disabled = recordFilter.page <= 1;
+		document.getElementById('records-next').disabled = recordFilter.page >= pages;
+	}
+	function loadRecords() {
+		var url = 'alerts/records?page=' + recordFilter.page + '&limit=' + recordFilter.limit
+			+ (recordFilter.status ? '&status=' + encodeURIComponent(recordFilter.status) : '');
+		return fetchJson(url).then(function (page) {
+			var data = (page && page.data && page.data.content) ? page.data : page;
+			recordFilter.total = data && data.totalElements != null ? data.totalElements : ((data && data.content) || []).length;
+			renderRecords((data && data.content) || []);
+		}).catch(function () {
+			markApiDown();
+			recordFilter.total = 0;
+			document.getElementById('records-body').innerHTML = emptyRow(8, '记录加载失败', '告警接口尚未就绪或暂时不可用，稍后刷新重试。');
+			setText('records-total', '');
+			setText('records-page', '');
+		});
+	}
+
+	/* ---------- 事件 ---------- */
+	document.getElementById('gf-new-rule').addEventListener('click', function () { openRuleForm(null); });
+	document.getElementById('gf-refresh').addEventListener('click', loadAll);
+	$('#rules-body').on('click', '.gf-rule-edit', function () {
+		var rule = findRule($(this).data('id'));
+		if (rule) openRuleForm(rule);
+	}).on('click', '.gf-rule-remove', function () {
+		var rule = findRule($(this).data('id'));
+		layui.layer.confirm('确定删除告警规则「' + esc(rule ? rule.name : '') + '」吗？历史告警记录不受影响。', { title: '删除规则' }, function (index) {
+			layui.layer.close(index);
+			postForm('alerts/rules/remove', { id: rule.id }).then(function (resp) {
+				if (!beanOk(resp)) throw new Error(beanMsg(resp, '删除失败'));
+				layui.layer.msg('删除成功', { time: 800 });
+				loadRules(); loadSummary();
+			}).catch(function (e) { layui.layer.msg('删除失败：' + e.message); });
+		});
+	});
+	// 规则启停：无独立接口，带全量字段回存 save
+	layui.form.on('switch', function (data) {
+		if (!data.elem.classList.contains('gf-rule-switch')) return;
+		var rule = findRule(data.elem.getAttribute('data-id'));
+		if (!rule) return;
+		var target = data.elem.checked ? '1' : '0';
+		saveRule(ruleParams(rule, { enabled: target }), function (ok) {
+			if (ok) layui.layer.msg(target === '1' ? '规则已启用' : '规则已停用', { time: 800 });
+			else loadRules();	// 失败回滚开关状态
+		});
+	});
+	$('#gf-record-status').on('click', 'button', function () {
+		$(this).addClass('gf-on').siblings().removeClass('gf-on');
+		recordFilter.status = $(this).data('status') || '';
+		recordFilter.page = 1;
+		loadRecords();
+	});
+	document.getElementById('records-prev').addEventListener('click', function () {
+		if (recordFilter.page > 1) { recordFilter.page--; loadRecords(); }
+	});
+	document.getElementById('records-next').addEventListener('click', function () {
+		recordFilter.page++; loadRecords();
+	});
+	$('#records-body').on('click', '.gf-record-ack', function () {
+		var btn = this;
+		btn.disabled = true;
+		postForm('alerts/records/ack', { id: $(btn).data('id') }).then(function (resp) {
+			if (!beanOk(resp)) throw new Error(beanMsg(resp, '确认失败'));
+			layui.layer.msg('已确认', { time: 800 });
+			loadRecords(); loadSummary();
+		}).catch(function (e) {
+			btn.disabled = false;
+			layui.layer.msg('确认失败：' + e.message);
+		});
+	});
+
+	function loadAll() {
+		apiDown = false;
+		document.getElementById('gf-api-banner').style.display = 'none';
+		// 先拿流程名映射再渲染规则，避免短暂显示「流程 #id」
+		loadFlows().then(loadRules);
+		loadSummary();
+		loadRecords();
+	}
+	loadAll();
+})();
+</script>
+</body>
+</html>

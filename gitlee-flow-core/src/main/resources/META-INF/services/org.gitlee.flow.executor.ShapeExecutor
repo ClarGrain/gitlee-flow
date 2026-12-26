@@ -1,0 +1,6 @@
+# 插件示例（本文件仅说明，不注册任何实现）：
+# 第三方插件 jar 在自己的 META-INF/services/org.gitlee.flow.executor.ShapeExecutor
+# 中每行写一个实现类全名（公开无参构造），例如：
+# com.example.MyShapeExecutor
+# 实现 supportShape() 返回节点 shape 名、execute(node, context, variables) 执行逻辑。
+# 与 Spring bean 同 shape 时 Spring 优先，插件不覆盖。

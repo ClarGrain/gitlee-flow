@@ -43,6 +43,7 @@ CREATE TABLE `sp_execution_record` (
   `duration_ms` bigint DEFAULT NULL,
   `output_count` int DEFAULT NULL,
   `error_message` text,
+  `quality_json` longtext COMMENT '输出数据质量报告JSON',
   `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_exec_flow_time` (`flow_id`, `start_time`),
@@ -123,4 +124,40 @@ CREATE TABLE `sp_audit_log` (
   `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_audit_time` (`create_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 告警中心：规则（flow_id 为空=全部流程；type FAILURE_RATE 失败率% / CONSECUTIVE_FAILURES 连续失败次数）
+DROP TABLE IF EXISTS `sp_alert_rule`;
+CREATE TABLE `sp_alert_rule` (
+  `id` varchar(32) NOT NULL,
+  `name` varchar(128) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL COMMENT '空=全部流程',
+  `type` varchar(32) DEFAULT NULL COMMENT 'FAILURE_RATE/CONSECUTIVE_FAILURES',
+  `threshold` double DEFAULT NULL COMMENT '失败率%或连续次数',
+  `window_minutes` int DEFAULT NULL,
+  `min_samples` int DEFAULT NULL,
+  `webhook_url` varchar(512) DEFAULT NULL,
+  `enabled` char(1) DEFAULT '1',
+  `cooldown_minutes` int DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_alert_rule_enabled` (`enabled`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 告警记录（status OPEN/ACK；notified 1=webhook通知成功 0=未通知/失败）
+DROP TABLE IF EXISTS `sp_alert_record`;
+CREATE TABLE `sp_alert_record` (
+  `id` varchar(32) NOT NULL,
+  `rule_id` varchar(32) DEFAULT NULL,
+  `rule_name` varchar(128) DEFAULT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `flow_name` varchar(128) DEFAULT NULL,
+  `level` varchar(16) DEFAULT NULL COMMENT 'WARN/CRITICAL',
+  `message` varchar(1024) DEFAULT NULL,
+  `status` varchar(16) DEFAULT 'OPEN' COMMENT 'OPEN/ACK',
+  `notified` char(1) DEFAULT '0',
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_alert_record_status_time` (`status`, `create_date`),
+  KEY `idx_alert_record_rule_flow_time` (`rule_id`, `flow_id`, `create_date`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

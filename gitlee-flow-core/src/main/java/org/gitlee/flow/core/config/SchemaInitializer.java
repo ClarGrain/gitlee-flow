@@ -30,7 +30,8 @@ public class SchemaInitializer implements ApplicationRunner {
 		exec("create table if not exists sp_execution_record ("
 				+ "id varchar(32) not null, flow_id varchar(64), flow_name varchar(128), "
 				+ "trigger_type varchar(16), status varchar(16), start_time datetime, end_time datetime, "
-				+ "duration_ms bigint, output_count int, error_message text, create_date datetime, "
+				+ "duration_ms bigint, output_count int, error_message text, quality_json longtext, "
+				+ "create_date datetime, "
 				+ "primary key (id))");
 		exec("create table if not exists sp_proxy ("
 				+ "id varchar(32) not null, host varchar(255), port int, protocol varchar(16), "
@@ -60,6 +61,22 @@ public class SchemaInitializer implements ApplicationRunner {
 				+ "detail varchar(512), ip varchar(64), create_date datetime, primary key (id))");
 		execQuiet("create index idx_audit_time on sp_audit_log (create_date)");
 		execQuiet("create index idx_proxy_enabled on sp_proxy (enabled)");
+		// 存量库补列：quality_json 已存在时 alter 报错，容错忽略（MySQL/H2 均可）
+		execQuiet("alter table sp_execution_record add column quality_json longtext");
+		// 告警中心：规则 + 记录
+		exec("create table if not exists sp_alert_rule ("
+				+ "id varchar(32) not null, name varchar(128), flow_id varchar(64), "
+				+ "type varchar(32), threshold double, window_minutes int, min_samples int, "
+				+ "webhook_url varchar(512), enabled char(1) default '1', cooldown_minutes int, "
+				+ "create_date datetime, primary key (id))");
+		execQuiet("create index idx_alert_rule_enabled on sp_alert_rule (enabled)");
+		exec("create table if not exists sp_alert_record ("
+				+ "id varchar(32) not null, rule_id varchar(32), rule_name varchar(128), "
+				+ "flow_id varchar(64), flow_name varchar(128), level varchar(16), "
+				+ "message varchar(1024), status varchar(16), notified char(1) default '0', "
+				+ "create_date datetime, primary key (id))");
+		execQuiet("create index idx_alert_record_status_time on sp_alert_record (status, create_date)");
+		execQuiet("create index idx_alert_record_rule_flow_time on sp_alert_record (rule_id, flow_id, create_date)");
 	}
 
 	private void exec(String sql) {

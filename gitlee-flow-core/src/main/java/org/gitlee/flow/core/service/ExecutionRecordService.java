@@ -12,9 +12,11 @@ import java.util.UUID;
 
 import org.apache.commons.lang3.StringUtils;
 import org.gitlee.flow.core.model.ExecutionRecord;
+import org.gitlee.flow.model.GitleeOutput;
 import org.gitlee.flow.core.repository.ExecutionRecordRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +34,9 @@ public class ExecutionRecordService {
 	private static final int MAX_ERROR_LENGTH = 8000;
 
 	private final ExecutionRecordRepository repository;
+
+	@Autowired(required = false)
+	private DataQualityService dataQualityService;
 
 	@Value("${gitlee.execution.record-enabled:true}")
 	private boolean recordEnabled;
@@ -74,6 +79,17 @@ public class ExecutionRecordService {
 	/** 执行结束回填状态/耗时/输出行数/错误信息。 */
 	@Transactional
 	public void finish(String recordId, boolean success, int outputCount, String errorMessage) {
+		finish(recordId, success, outputCount, errorMessage, null);
+	}
+
+	/**
+	 * 同上，并根据本次 outputs 计算数据质量报告落 quality_json
+	 * （outputs 为 null 时不写质量报告；为空列表时 rowCount=0）。
+	 * 质量计算失败只告警，不影响执行历史与流程结果。
+	 */
+	@Transactional
+	public void finish(String recordId, boolean success, int outputCount, String errorMessage,
+			List<GitleeOutput> outputs) {
 		if (recordId == null) {
 			return;
 		}
@@ -88,6 +104,15 @@ public class ExecutionRecordService {
 				record.setOutputCount(outputCount);
 				record.setErrorMessage(errorMessage == null ? null
 						: StringUtils.abbreviate(errorMessage, MAX_ERROR_LENGTH));
+				if (outputs != null) {
+					try {
+						DataQualityService quality = dataQualityService == null
+								? new DataQualityService() : dataQualityService;
+						record.setQualityJson(quality.analyzeToJson(outputs));
+					} catch (Exception e) {
+						log.warn("数据质量计算失败，不影响流程执行: {}", e.getMessage());
+					}
+				}
 				repository.save(record);
 			});
 		} catch (Exception e) {

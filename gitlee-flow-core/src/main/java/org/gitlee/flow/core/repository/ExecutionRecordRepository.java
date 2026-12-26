@@ -52,4 +52,15 @@ public interface ExecutionRecordRepository extends JpaRepository<ExecutionRecord
 	@Query("select r.flowId, max(r.flowName), count(r) from ExecutionRecord r "
 			+ "where r.status = 'FAILED' group by r.flowId order by count(r) desc")
 	List<Object[]> failureTopFlows(Pageable pageable);
+
+	/** 告警 FAILURE_RATE：窗口内已完成统计 [finished, failed]；flowId 为 null 时统计全部流程 */
+	@Query("select count(r), sum(case when r.status = 'FAILED' then 1 else 0 end) "
+			+ "from ExecutionRecord r where r.status in ('SUCCESS', 'FAILED') "
+			+ "and (:flowId is null or r.flowId = :flowId) and r.startTime >= :from")
+	List<Object[]> finishedStats(@Param("flowId") String flowId, @Param("from") Date from);
+
+	/** 告警 CONSECUTIVE_FAILURES：某流程最近已完成状态（新->旧，用 Pageable 限条数） */
+	@Query("select r.status from ExecutionRecord r where r.flowId = :flowId "
+			+ "and r.status in ('SUCCESS', 'FAILED') order by r.startTime desc, r.endTime desc")
+	List<String> recentStatuses(@Param("flowId") String flowId, Pageable pageable);
 }
