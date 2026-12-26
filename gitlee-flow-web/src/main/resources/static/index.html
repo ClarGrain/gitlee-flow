@@ -16,6 +16,10 @@
 			<div class="layui-logo"><span class="gf-logo-mark">◈</span><span class="gf-logo-text">GitleeFlow</span><span class="gf-logo-ver">v1.0</span></div>
 			<button class="gf-side-toggle" id="gf-side-toggle" type="button" title="折叠 / 展开侧栏" aria-label="折叠或展开侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9.5 4v16"/></svg></button>
 			<ul class="layui-nav layui-layout-left"></ul>
+			<div style="float:right;display:flex;align-items:center;gap:12px;height:100%;padding-right:18px;font-size:13px">
+				<span id="gf-current-user" style="color:var(--gf-muted)"></span>
+				<a href="javascript:void(0)" id="gf-logout" style="color:var(--gf-ink);font-weight:600">退出登录</a>
+			</div>
 		</div>
 		<div class="layui-side">
 			<div class="layui-side-scroll menu-list">
@@ -26,6 +30,11 @@
 					<li class="layui-nav-item layui-nav-itemed"><a data-link="datasources.html" title="数据源管理"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg><span class="gf-nav-text">数据源管理</span></a></li>
 					<li class="layui-nav-item layui-nav-itemed"><a data-link="history.html" title="运行记录"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg><span class="gf-nav-text">运行记录</span></a></li>
 					<li class="layui-nav-item layui-nav-itemed"><a data-link="functions.html" title="函数库"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 4h-2a4 4 0 0 0-4 4v12"/><path d="M8 8h8"/></svg><span class="gf-nav-text">函数库</span></a></li>
+				</ul>
+				<div class="gf-side-label">系统管理</div>
+				<ul class="layui-nav layui-nav-tree">
+					<li class="layui-nav-item layui-nav-itemed"><a data-link="users.html" title="用户管理"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg><span class="gf-nav-text">用户管理</span></a></li>
+					<li class="layui-nav-item layui-nav-itemed"><a data-link="audit.html" title="审计日志"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M9 12h6M9 16h6"/></svg><span class="gf-nav-text">审计日志</span></a></li>
 				</ul>
 				<div class="gf-side-foot"><b>可视化爬虫流程</b><br>拖拽节点、连线编排，定时调度与一键运行。</div>
 			</div>
@@ -42,5 +51,15 @@
 		    	</div>
 		    </div>
 		</div>
-	</body>
+	<script>
+fetch('/auth/me').then(function(r){return r.json()}).then(function(d){
+  var el=document.getElementById('gf-current-user');
+  if(d.username) el.textContent=d.username+' · '+d.role;
+  else if(!d.authEnabled){el.textContent='鉴权已关闭';document.getElementById('gf-logout').style.display='none';}
+}).catch(function(){});
+document.getElementById('gf-logout').onclick=function(){
+  fetch('/auth/logout',{method:'POST'}).then(function(){location.href='/login.html';});
+};
+</script>
+</body>
 </html>

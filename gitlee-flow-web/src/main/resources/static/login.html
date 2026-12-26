@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · GitleeFlow</title><link rel="stylesheet" href="css/modern.css" />
+<style>
+body{display:flex;align-items:center;justify-content:center;min-height:100vh;background:var(--gf-bg,#f7f7f8);margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+.gf-login{width:360px;max-width:92vw;background:#fff;border:1px solid var(--gf-border,#e5e5e5);border-radius:16px;padding:36px 32px;box-shadow:0 12px 40px rgba(0,0,0,.06)}
+.gf-login-logo{font-size:22px;font-weight:700;color:var(--gf-ink,#111);margin-bottom:4px}
+.gf-login-sub{font-size:13px;color:var(--gf-muted,#888);margin-bottom:24px}
+.gf-login label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--gf-ink,#111)}
+.gf-login input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid var(--gf-border,#ddd);border-radius:10px;font-size:14px;outline:none}
+.gf-login input:focus{border-color:#111}
+.gf-login button{width:100%;margin-top:22px;padding:11px;border:none;border-radius:10px;background:#111;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.gf-login-err{display:none;margin-top:14px;padding:10px 12px;border-radius:10px;background:#fee2e2;color:#b91c1c;font-size:13px}
+.gf-login-hint{margin-top:18px;font-size:12px;color:var(--gf-muted,#999);line-height:1.6}
+</style></head><body>
+<div class="gf-login">
+  <div class="gf-login-logo">◈ GitleeFlow</div>
+  <div class="gf-login-sub">可视化爬虫流程平台 · 请登录</div>
+  <label>用户名</label><input id="username" autocomplete="username" placeholder="admin">
+  <label>密码</label><input id="password" type="password" autocomplete="current-password" placeholder="••••••••">
+  <div class="gf-login-err" id="err"></div>
+  <button id="btn" type="button">登 录</button>
+  <div class="gf-login-hint">首次启动自动创建管理员（默认 admin / admin123，可用环境变量 GF_ADMIN_USERNAME / GF_ADMIN_PASSWORD 预置），登录后请尽快改密。</div>
+</div>
+<script>
+function login(){
+  var u=document.getElementById('username').value.trim(),p=document.getElementById('password').value;
+  fetch('/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})})
+  .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+  .then(function(x){ if(x.ok&&x.j.username){location.href='/';}
+    else{var e=document.getElementById('err');e.style.display='block';e.textContent=(x.j&&x.j.message)||'登录失败';} })
+  .catch(function(){var e=document.getElementById('err');e.style.display='block';e.textContent='网络错误';});
+}
+document.getElementById('btn').onclick=login;
+document.getElementById('password').addEventListener('keydown',function(e){if(e.key==='Enter')login();});
+</script></body></html>

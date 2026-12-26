@@ -80,3 +80,47 @@ CREATE TABLE `sp_dedup_record` (
   UNIQUE KEY `uk_dedup_key_hash` (`key_hash`),
   KEY `idx_dedup_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 流程版本（每次保存自动留版，回滚也留版）
+DROP TABLE IF EXISTS `sp_flow_version`;
+CREATE TABLE `sp_flow_version` (
+  `id` varchar(32) NOT NULL,
+  `flow_id` varchar(64) DEFAULT NULL,
+  `version_no` int DEFAULT NULL,
+  `name` varchar(128) DEFAULT NULL,
+  `xml` longtext,
+  `cron` varchar(255) DEFAULT NULL,
+  `remark` varchar(512) DEFAULT NULL,
+  `created_by` varchar(64) DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_flow_version` (`flow_id`,`version_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 多用户（role: admin/editor/viewer；密码 PBKDF2 哈希）
+DROP TABLE IF EXISTS `sp_user`;
+CREATE TABLE `sp_user` (
+  `id` varchar(32) NOT NULL,
+  `username` varchar(64) NOT NULL,
+  `password_hash` varchar(255) DEFAULT NULL,
+  `role` varchar(16) DEFAULT 'viewer',
+  `enabled` char(1) DEFAULT '1',
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  `last_login` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- 操作审计
+DROP TABLE IF EXISTS `sp_audit_log`;
+CREATE TABLE `sp_audit_log` (
+  `id` varchar(32) NOT NULL,
+  `username` varchar(64) DEFAULT NULL,
+  `action` varchar(128) DEFAULT NULL,
+  `target` varchar(255) DEFAULT NULL,
+  `detail` varchar(512) DEFAULT NULL,
+  `ip` varchar(64) DEFAULT NULL,
+  `create_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_audit_time` (`create_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

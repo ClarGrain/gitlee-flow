@@ -41,6 +41,9 @@ public class GitleeFlowService {
 	@Autowired
 	private GitleeJobManager gitleeJobManager;
 	
+	@Autowired(required = false)
+	private FlowVersionService flowVersionService;
+	
 	@PostConstruct
 	private void initJobs(){
 		GitleeFlow gitleeFlow = new GitleeFlow();
@@ -173,6 +176,11 @@ public class GitleeFlowService {
 	
 	@Transactional
 	public void save(GitleeFlow gitleeFlow){
+		save(gitleeFlow, null, null);
+	}
+	/** 保存并自动留版（remark 变更说明、operator 操作人，可为空） */
+	@Transactional
+	public void save(GitleeFlow gitleeFlow, String remark, String operator){
 		validate(gitleeFlow.getName(), gitleeFlow.getCron());
 		if(StringUtils.isNotEmpty(gitleeFlow.getCron())){
 			CronTrigger trigger = TriggerBuilder.newTrigger()
@@ -193,6 +201,10 @@ public class GitleeFlowService {
 			String id = UUID.randomUUID().toString().replace("-", "");
 			repository.insertGitleeFlow(id, gitleeFlow.getName(), gitleeFlow.getXml());
 			gitleeFlow.setId(id);
+		}
+		if(flowVersionService != null && StringUtils.isNotEmpty(gitleeFlow.getId())){
+			try{ flowVersionService.record(gitleeFlow.getId(), gitleeFlow.getName(), gitleeFlow.getXml(),
+					gitleeFlow.getCron(), remark, operator); }catch(Exception ignored){}
 		}
 	}
 	@Transactional

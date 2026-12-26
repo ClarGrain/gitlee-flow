@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>审计日志</title><link rel="stylesheet" href="js/layui/css/layui.css" /><link rel="stylesheet" href="css/layui-blue.css" /><link rel="stylesheet" href="css/modern.css" />
+<script type="text/javascript" src="js/layui/layui.all.js"></script>
+<style>
+.gf-a-table{width:100%;border-collapse:collapse;font-size:13px}
+.gf-a-table th{font-size:12px;font-weight:600;color:var(--gf-muted);text-align:left;padding:12px 10px;border-bottom:1px solid var(--gf-border);white-space:nowrap}
+.gf-a-table td{padding:12px 10px;border-bottom:1px solid var(--gf-border);color:var(--gf-ink)}
+.gf-a-foot{display:flex;justify-content:space-between;align-items:center;padding:12px 10px 4px;font-size:12px;color:var(--gf-muted)}
+</style></head><body>
+<div class="gf-page">
+  <div class="gf-page-head"><div><div class="gf-page-title">审计日志</div>
+  <div class="gf-page-sub">谁、何时、做了什么：登录、保存、删除、启停、回滚、用户管理等写操作（仅管理员可见）</div></div>
+  <div><input id="kw" class="gf-search" placeholder="搜索用户 / 动作 / 对象" style="padding:8px 12px;border:1px solid var(--gf-border);border-radius:10px">
+  <button class="layui-btn" onclick="page=1;load()" type="button">搜索</button></div></div>
+  <div class="gf-card"><div class="gf-table-wrap"><table class="gf-a-table">
+    <thead><tr><th>时间</th><th>用户</th><th>动作</th><th>对象</th><th>详情</th><th>IP</th></tr></thead>
+    <tbody id="body"><tr><td colspan="6">加载中…</td></tr></tbody></table></div>
+    <div class="gf-a-foot"><span id="total"></span>
+    <span><a class="layui-btn layui-btn-sm" onclick="if(page>1){page--;load()}">上一页</a>
+    <a class="layui-btn layui-btn-sm" onclick="page++;load()">下一页</a></span></div>
+  </div>
+</div>
+<script>
+var page=1,size=20;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function fmtTime(v){if(!v)return'—';var d=new Date(v);return isNaN(d)?esc(v):d.toLocaleString('zh-CN',{hour12:false})}
+function load(){
+  var kw=document.getElementById('kw').value.trim();
+  fetch('/auth/audit?page='+page+'&size='+size+(kw?'&keyword='+encodeURIComponent(kw):''))
+  .then(function(r){return r.json()}).then(function(d){
+    var tb=document.getElementById('body');
+    if(d.code){tb.innerHTML='<tr><td colspan="6"><div class="gf-empty">'+esc(d.message)+'</div></td></tr>';return;}
+    document.getElementById('total').textContent='共 '+d.total+' 条 · 第 '+page+' 页';
+    tb.innerHTML=d.rows.length?d.rows.map(function(a){
+      return '<tr><td>'+fmtTime((a.createDate||a.createdate))+'</td><td>'+esc(a.username||'—')+'</td><td><b>'+esc(a.action)+'</b></td>'
+      +'<td>'+esc(a.target||'—')+'</td><td>'+esc(a.detail||'—')+'</td><td>'+esc(a.ip||'—')+'</td></tr>';
+    }).join(''):'<tr><td colspan="6"><div class="gf-empty">暂无审计记录</div></td></tr>';
+  });
+}
+load();
+</script></body></html>

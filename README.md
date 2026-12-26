@@ -29,6 +29,9 @@
 | 运行记录 | 每次执行落库：触发方式、状态、耗时、输出行数、失败原因、成功率 |
 | 流程管理 | 搜索/状态筛选、复制、JSON 导入导出、示例模板库（docs/templates） |
 | 数据源 | 多数据源管理，结果可执行 SQL 落库 |
+| 版本管理 | 每次保存自动留版，版本列表/对比摘要/一键回滚（回滚也留版） |
+| 多用户权限 | 登录 + admin/editor/viewer 三角色，PBKDF2 密码哈希，操作审计日志 |
+| CI | GitHub Actions：push/PR 自动 Maven 构建测试 + Docker 镜像构建（可选推 GHCR） |
 | 部署 | Docker Compose 一条命令（应用 + MySQL 8），健康检查 |
 
 ## 节点手册
@@ -172,6 +175,14 @@ docker compose down -v       # 停止并删除数据卷，下次启动会重新�
 ## License
 
 Apache License 2.0
+
+## 账号与权限
+
+鉴权默认开启。首次启动自动创建管理员：默认 `admin / admin123`，可用环境变量 `GF_ADMIN_USERNAME` / `GF_ADMIN_PASSWORD` 预置，登录后请尽快在「用户管理」改密。角色：`admin` 管理员（管用户、看审计）、`editor` 可编辑运行、`viewer` 只读。演示/内网可关闭鉴权：`GF_AUTH_ENABLED=false`。所有写操作记入「审计日志」。
+
+流程版本：每次保存自动留版，列表页「版本」可看历史、与当前对比、一键回滚（回滚记为新版本）。
+
+CI：`.github/workflows/ci.yml`，push/PR 到 master 自动构建测试并上传 jar；Docker 镜像默认只构建，仓库变量 `GF_PUSH_IMAGE=true` 时推送 GHCR。
 
 ## FAQ
 

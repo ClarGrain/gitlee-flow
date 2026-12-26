@@ -11,7 +11,10 @@ import org.apache.commons.lang3.StringUtils;
 import org.gitlee.flow.Grammerable;
 import org.gitlee.flow.annotation.Comment;
 import org.gitlee.flow.core.model.GitleeFlow;
+import org.gitlee.flow.core.service.FlowVersionService;
 import org.gitlee.flow.core.service.GitleeFlowService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.gitlee.flow.security.AuthInterceptor;
 import org.gitlee.flow.executor.FunctionExecutor;
 import org.gitlee.flow.executor.FunctionExtension;
 import org.gitlee.flow.executor.ShapeExecutor;
@@ -53,6 +56,9 @@ public class GitleeFlowController {
 	
 	@Autowired
 	private GitleeFlowService gitleeFlowService;
+	
+	@Autowired
+	private FlowVersionService flowVersionService;
 	
 	private final List<Grammer> grammers = new ArrayList<Grammer>();
 	
@@ -116,9 +122,40 @@ public class GitleeFlowController {
 	}
 	
 	@RequestMapping("/save")
-	public String save(GitleeFlow gitleeFlow){
-		gitleeFlowService.save(gitleeFlow);
+	public String save(GitleeFlow gitleeFlow, String remark, HttpServletRequest req){
+		gitleeFlowService.save(gitleeFlow, remark, currentUser(req));
 		return gitleeFlow.getId();
+	}
+	
+	/** 版本列表（版本号/时间/变更说明/操作人，不含 xml） */
+	@RequestMapping("/versions")
+	public java.util.List<java.util.Map<String,Object>> versions(String id){
+		return flowVersionService.list(id);
+	}
+	/** 查看某版本（含 xml） */
+	@RequestMapping("/version")
+	public java.util.Map<String,Object> version(String id, int version){
+		return flowVersionService.get(id, version);
+	}
+	/** 两版本 diff 摘要；to=0 表示与当前流程对比 */
+	@RequestMapping("/version/diff")
+	public java.util.Map<String,Object> versionDiff(String id, int from, @RequestParam(defaultValue="0") int to){
+		String xmlFrom=(String)flowVersionService.get(id, from).get("xml");
+		String xmlTo=to==0?gitleeFlowService.get(id).getXml():(String)flowVersionService.get(id, to).get("xml");
+		java.util.Map<String,Object> d=FlowVersionService.diffSummary(xmlFrom, xmlTo);
+		d.put("from", from); d.put("to", to);
+		return d;
+	}
+	/** 一键回滚到某版本（回滚本身记为新版本），返回新版本号 */
+	@PostMapping("/version/rollback")
+	public java.util.Map<String,Object> versionRollback(String id, int version, HttpServletRequest req){
+		int newVersion=flowVersionService.rollback(id, version, currentUser(req));
+		return java.util.Map.of("ok", true, "newVersion", newVersion);
+	}
+	static String currentUser(HttpServletRequest req){
+		jakarta.servlet.http.HttpSession s=req==null?null:req.getSession(false);
+		Object u=s==null?null:s.getAttribute(AuthInterceptor.SESSION_USER);
+		return u==null?"":String.valueOf(u);
 	}
 	
 	@RequestMapping("/get")

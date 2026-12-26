@@ -45,6 +45,20 @@ public class SchemaInitializer implements ApplicationRunner {
 				+ "create_date datetime, update_date datetime, primary key (id))");
 		execQuiet("create unique index uk_dedup_key_hash on sp_dedup_record (key_hash)");
 		execQuiet("create index idx_dedup_scope on sp_dedup_record (scope)");
+		exec("create table if not exists sp_flow_version ("
+				+ "id varchar(32) not null, flow_id varchar(64), version_no int, name varchar(128), "
+				+ "xml longtext, cron varchar(255), remark varchar(512), created_by varchar(64), "
+				+ "create_date datetime, primary key (id))");
+		execQuiet("create unique index uk_flow_version on sp_flow_version (flow_id, version_no)");
+		exec("create table if not exists sp_user ("
+				+ "id varchar(32) not null, username varchar(64) not null, password_hash varchar(255), "
+				+ "role varchar(16) default 'viewer', enabled char(1) default '1', "
+				+ "create_date datetime, last_login datetime, primary key (id))");
+		execQuiet("create unique index uk_user_username on sp_user (username)");
+		exec("create table if not exists sp_audit_log ("
+				+ "id varchar(32) not null, username varchar(64), action varchar(128), target varchar(255), "
+				+ "detail varchar(512), ip varchar(64), create_date datetime, primary key (id))");
+		execQuiet("create index idx_audit_time on sp_audit_log (create_date)");
 		execQuiet("create index idx_proxy_enabled on sp_proxy (enabled)");
 	}
 

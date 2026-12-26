@@ -336,7 +336,16 @@
 	<a class="layui-btn layui-btn-sm btn-run" data-id="{{d.id}}">手动运行</a>
 	<a class="layui-btn layui-btn-sm btn-copy" data-id="{{d.id}}">复制</a>
 	<a class="layui-btn layui-btn-sm btn-export" data-id="{{d.id}}" data-name="{{d.name}}">导出</a>
+	<a class="layui-btn layui-btn-sm btn-versions" data-id="{{d.id}}" data-name="{{d.name}}">版本</a>
 	<a class="layui-btn layui-btn-sm btn-remove" data-id="{{d.id}}">删除</a>
+
+	$(document).on('click','.btn-versions',function(){
+		var id=$(this).data('id'),name=$(this).data('name');
+		if(window.parent&&window.parent!==window&&window.parent.layui){
+			window.parent.layui.element.tabAdd('admin-tab',{title:'版本管理',content:'<iframe src="versions.html?id='+encodeURIComponent(id)+'&name='+encodeURIComponent(name)+'" width="100%" height="100%" frameborder="0"></iframe>',id:'versions-'+id});
+			window.parent.layui.element.tabChange('admin-tab','versions-'+id);
+		}else{ location.href='versions.html?id='+encodeURIComponent(id)+'&name='+encodeURIComponent(name); }
+	});
 </script>
 </body>
 </html>
