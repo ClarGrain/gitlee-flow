@@ -1,0 +1,69 @@
+<div class="layui-tab layui-tab-fixed layui-tab-brief">
+  <ul class="layui-tab-title">
+    <li class="layui-this">配置</li>
+  </ul>
+  <div class="layui-tab-content">
+    <div class="layui-tab-item layui-show">
+    	<form class="layui-form editor-form-node">
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">节点名称</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="value" placeholder="请输入节点名称" value="{{=d.value}}" autocomplete="off" class="layui-input">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="loopVariableName" placeholder="请输入循环变量" autocomplete="off" class="layui-input input-default" value="{{=d.data.object.loopVariableName || ''}}">
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">循环次数</label>
+    			<div class="layui-input-block" codemirror="loopCount" placeholder="请输入循环次数" data-value="{{=d.data.object.loopCount || ''}}"></div>
+    		</div>
+    		<hr>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">处理模式</label>
+    			<div class="layui-input-block">
+    				<select name="ai-mode" lay-filter="aiMode">
+    					<option value="classify" {{!d.data.object['ai-mode'] || d.data.object['ai-mode']=='classify' ? 'selected' : ''}}>classify 文本分类</option>
+    					<option value="summarize" {{d.data.object['ai-mode']=='summarize' ? 'selected' : ''}}>summarize 文本摘要</option>
+    					<option value="extract" {{d.data.object['ai-mode']=='extract' ? 'selected' : ''}}>extract 字段提取</option>
+    				</select>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">源数据</label>
+    			<div class="layui-input-block" codemirror="ai-source" placeholder="待处理的文本或表达式，如 ${title}、${item.content}" data-value="{{=d.data.object['ai-source'] || ''}}"></div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">提示词</label>
+    			<div class="layui-input-block">
+    				<textarea name="ai-prompt" placeholder="可选：补充指令，如「只输出类别名」「摘要不超过 100 字」；留空用模式默认指令" class="layui-textarea" style="min-height:80px">{{=d.data.object['ai-prompt'] || ''}}</textarea>
+    			</div>
+    		</div>
+    		<div class="layui-form-item" data-ai-modes="classify">
+    			<label class="layui-form-label">候选类别</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="ai-categories" placeholder="分类模式：候选类别，逗号分隔，如 科技,财经,体育,娱乐" autocomplete="off" class="layui-input" value="{{=d.data.object['ai-categories'] || ''}}">
+    				<div class="gf-field-hint">仅分类模式使用；结果为其中一个类别（本地规则兜底时按关键词匹配）。</div>
+    			</div>
+    		</div>
+    		<div class="layui-form-item" data-ai-modes="extract">
+    			<label class="layui-form-label">提取字段</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="ai-fields" placeholder="提取模式：字段名，逗号分隔，如 标题,作者,发布日期" autocomplete="off" class="layui-input" value="{{=d.data.object['ai-fields'] || ''}}">
+    				<div class="gf-field-hint">仅提取模式使用；结果按字段组织（本地规则兜底时按规则匹配，效果有限）。</div>
+    			</div>
+    		</div>
+    		<div class="layui-form-item">
+    			<label class="layui-form-label">目标变量</label>
+    			<div class="layui-input-block">
+    				<input type="text" name="ai-target" placeholder="处理结果存入的变量名，如 aiResult" autocomplete="off" class="layui-input" value="{{=d.data.object['ai-target'] || ''}}">
+    			</div>
+    		</div>
+    		<div class="gf-field-hint">大模型在「AI 中心」配置；未配置密钥时自动使用本地规则兜底（关键词分类 / 抽取式摘要 / 规则提取），结果建议人工确认后再用于输出或落库。</div>
+    	</form>
+    </div>
+  </div>
+</div>

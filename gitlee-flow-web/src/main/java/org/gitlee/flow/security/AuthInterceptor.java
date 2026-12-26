@@ -19,7 +19,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         "/datasource/save","/datasource/remove","/datasource/test",
         "/gitlee/proxies/save","/gitlee/proxies/remove","/gitlee/proxies/enable","/rest/run/",
         "/alerts/rules/save","/alerts/rules/remove","/alerts/records/ack",
-        "/selector-health/check","/templates/import",
+        "/selector-health/check","/templates/import","/ai/config/save",
         "/gitlee/credentials/save","/gitlee/credentials/remove","/gitlee/credentials/enable",
         "/gitlee/run-params","/gitlee/rate-limits/save","/gitlee/rate-limits/remove",
         "/gitlee/debug/","/gitlee/api-keys","/gitlee/export-tasks");
@@ -91,7 +91,7 @@ public class AuthInterceptor implements HandlerInterceptor {
     static boolean isApi(String path){
         return path.startsWith("/gitlee")||path.startsWith("/dashboard")||path.startsWith("/datasource")
             ||path.startsWith("/rest")||path.startsWith("/auth")||path.startsWith("/alerts")
-            ||path.startsWith("/selector-health")||path.startsWith("/templates");
+            ||path.startsWith("/selector-health")||path.startsWith("/templates")||path.startsWith("/ai");
     }
     static String actionName(String path){
         if(path.contains("/save")) return "保存";

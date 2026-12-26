@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>AI 中心</title>
+	<link rel="stylesheet" href="css/modern.css" />
+	<style>
+		body{margin:0}
+		.gf-ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;align-items:start}
+		.gf-ai-card{margin-bottom:20px;padding-bottom:20px}
+		.gf-ai-grid .gf-ai-card{margin-bottom:0}
+		.gf-ai-body{padding:10px 20px 0}
+		.gf-ai-mode{display:inline-flex;align-items:center;gap:7px;padding:5px 13px;border-radius:99px;font-size:13px;font-weight:650;
+			background:var(--gf-hover);color:var(--gf-ink-2);border:1px solid var(--gf-border-soft)}
+		.gf-ai-mode i{width:8px;height:8px;border-radius:50%;background:var(--gf-faint);flex:none}
+		.gf-ai-mode.gf-ai-mode-llm{background:var(--gf-accent-soft);color:var(--gf-accent);border-color:#d9def5}
+		.gf-ai-mode.gf-ai-mode-llm i{background:var(--gf-accent)}
+		.gf-ai-manual{font-size:11.5px;font-weight:600;color:var(--gf-warning);background:var(--gf-warning-soft);
+			border:1px solid #fde68a;border-radius:99px;padding:2px 9px;white-space:nowrap}
+		.gf-ai-form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 18px}
+		.gf-ai-field label{display:block;font-size:13px;font-weight:550;color:var(--gf-ink-2);margin-bottom:7px}
+		.gf-ai-input,.gf-ai-select,.gf-ai-textarea{width:100%;box-sizing:border-box;border:1px solid var(--gf-border);
+			border-radius:var(--gf-radius-sm);padding:0 12px;font-size:13.5px;color:var(--gf-ink);background:#fff;
+			box-shadow:var(--gf-shadow);outline:none;transition:border-color .15s,box-shadow .15s;font-family:var(--gf-font)}
+		.gf-ai-input,.gf-ai-select{height:38px}
+		.gf-ai-textarea{padding:10px 12px;line-height:1.65;resize:vertical;min-height:76px}
+		.gf-ai-textarea.gf-ai-mono,.gf-ai-input.gf-ai-mono{font-family:var(--gf-mono);font-size:12.5px}
+		.gf-ai-input:focus,.gf-ai-select:focus,.gf-ai-textarea:focus{border-color:var(--gf-accent);box-shadow:0 0 0 3px var(--gf-accent-ring)}
+		.gf-ai-input::placeholder,.gf-ai-textarea::placeholder{color:var(--gf-faint)}
+		.gf-ai-hint{font-size:12px;color:var(--gf-faint);line-height:1.65;margin-top:6px}
+		.gf-ai-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-top:16px}
+		.gf-ai-btn{height:36px;padding:0 16px;border-radius:var(--gf-radius-sm);font-size:13.5px;font-weight:550;cursor:pointer;
+			background:#fff;color:var(--gf-ink-2);border:1px solid var(--gf-border);box-shadow:var(--gf-shadow);
+			transition:all .15s;font-family:var(--gf-font)}
+		.gf-ai-btn:hover{color:var(--gf-ink);border-color:#d4d4d8}
+		.gf-ai-btn:active{transform:translateY(1px);box-shadow:none}
+		.gf-ai-btn[disabled]{opacity:.5;pointer-events:none}
+		.gf-ai-btn-primary{background:var(--gf-ink);color:#fff;border-color:var(--gf-ink)}
+		.gf-ai-btn-primary:hover{background:#27272a;color:#fff;border-color:#27272a}
+		.gf-ai-btn-sm{height:30px;padding:0 12px;font-size:13px;border-radius:7px}
+		.gf-ai-examples{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+		.gf-ai-example{border:1px solid var(--gf-border-soft);background:var(--gf-hover);color:var(--gf-muted);border-radius:99px;
+			padding:4px 12px;font-size:12.5px;cursor:pointer;font-family:var(--gf-font);transition:all .13s}
+		.gf-ai-example:hover{background:var(--gf-accent-soft);color:var(--gf-accent);border-color:#d9def5}
+		.gf-ai-switch{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:13.5px;color:var(--gf-ink-2);font-weight:550}
+		.gf-ai-switch input{display:none}
+		.gf-ai-switch .gf-ai-track{width:42px;min-width:42px;height:23px;box-sizing:border-box;border-radius:99px;background:#e4e4e7;border:1px solid #d4d4d8;
+			position:relative;transition:all .2s;flex:none}
+		.gf-ai-switch .gf-ai-track::after{content:"";position:absolute;left:2px;top:2px;width:17px;height:17px;border-radius:50%;
+			background:#fff;box-shadow:0 1px 3px rgba(24,24,27,.28);transition:all .2s}
+		.gf-ai-switch input:checked + .gf-ai-track{background:var(--gf-success);border-color:var(--gf-success)}
+		.gf-ai-switch input:checked + .gf-ai-track::after{left:21px}
+		.gf-ai-result{margin-top:18px;border-top:1px solid var(--gf-border-soft);padding-top:16px;display:none}
+		.gf-ai-result.gf-ai-show{display:block}
+		.gf-ai-result-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+		.gf-ai-result-title{font-size:13.5px;font-weight:650}
+		.gf-ai-text{font-size:13.5px;color:var(--gf-ink-2);line-height:1.75;white-space:pre-wrap;word-break:break-word}
+		.gf-ai-chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:4px 0 14px}
+		.gf-ai-node{border:1px solid var(--gf-border);background:#fff;border-radius:9px;padding:8px 12px;box-shadow:var(--gf-shadow);max-width:260px}
+		.gf-ai-node b{display:block;font-size:13px;font-weight:650;color:var(--gf-ink);word-break:break-word}
+		.gf-ai-node span{display:block;font-size:12px;color:var(--gf-muted);line-height:1.55;margin-top:2px;word-break:break-word}
+		.gf-ai-arrow{align-self:center;color:var(--gf-faint);font-size:15px}
+		.gf-ai-warn{background:var(--gf-warning-soft);border:1px solid #fde68a;color:#92400e;border-radius:9px;
+			padding:11px 14px;font-size:13px;line-height:1.7;margin-bottom:14px}
+		.gf-ai-warn b{font-weight:650}
+		.gf-ai-warn ul{margin:4px 0 0;padding-left:18px}
+		.gf-ai-pre{background:#fafafa;border:1px solid var(--gf-border-soft);border-radius:9px;padding:13px 15px;
+			font-family:var(--gf-mono);font-size:12px;line-height:1.65;color:var(--gf-ink-2);white-space:pre-wrap;
+			word-break:break-all;max-height:340px;overflow:auto;margin:0}
+		.gf-ai-pre-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 8px}
+		.gf-ai-pre-head span{font-size:12.5px;font-weight:600;color:var(--gf-muted)}
+		.gf-ai-item{border:1px solid var(--gf-border-soft);border-radius:9px;padding:13px 15px;margin-bottom:10px;background:#fff}
+		.gf-ai-item-top{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+		.gf-ai-item-main{flex:1;min-width:200px}
+		.gf-ai-sel{font-family:var(--gf-mono);font-size:13px;font-weight:650;color:var(--gf-accent);word-break:break-all;line-height:1.55}
+		.gf-ai-meta{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+		.gf-ai-samples{margin:9px 0 0;padding-left:18px;font-size:12.5px;color:var(--gf-muted);line-height:1.7;word-break:break-all}
+		.gf-ai-conf{height:6px;border-radius:99px;background:var(--gf-hover);overflow:hidden;margin-top:10px;max-width:280px}
+		.gf-ai-conf i{display:block;height:100%;background:var(--gf-accent);border-radius:99px}
+		.gf-ai-steps{margin:0;padding-left:22px;font-size:13.5px;color:var(--gf-ink-2);line-height:1.8}
+		.gf-ai-steps li{margin-bottom:8px;word-break:break-word}
+		.gf-ai-steps b{color:var(--gf-ink)}
+		.gf-ai-empty{font-size:13px;color:var(--gf-muted);line-height:1.7}
+		.gf-ai-status{font-size:13px;line-height:1.7;border-radius:9px;padding:11px 14px;margin-top:14px;display:none;word-break:break-word}
+		.gf-ai-status.gf-ai-show{display:block}
+		.gf-ai-status-ok{background:var(--gf-success-soft);border:1px solid #bbf7d0;color:#166534}
+		.gf-ai-status-err{background:var(--gf-danger-soft);border:1px solid #fecaca;color:#991b1b}
+		.gf-ai-save-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+		.gf-ai-save-row .gf-ai-input{flex:1;min-width:220px}
+		.gf-ai-raw{margin-top:14px;font-size:12.5px;color:var(--gf-muted)}
+		.gf-ai-raw summary{cursor:pointer}
+		.gf-ai-raw .gf-ai-pre{margin-top:8px}
+		.gf-ai-toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(16px);z-index:99;
+			background:rgba(24,24,27,.94);color:#fff;border-radius:10px;padding:12px 20px;font-size:13.5px;
+			box-shadow:var(--gf-shadow-lg);opacity:0;pointer-events:none;transition:all .22s;max-width:min(92vw,560px);text-align:center}
+		.gf-ai-toast.gf-ai-show{opacity:1;transform:translateX(-50%) translateY(0)}
+		@media (max-width:1080px){.gf-ai-grid{grid-template-columns:1fr}}
+		@media (max-width:640px){.gf-ai-body{padding:8px 14px 0}.gf-ai-actions .gf-ai-btn{flex:1}}
+	</style>
+</head>
+<body>
+<div class="gf-page">
+	<div class="gf-page-head">
+		<div>
+			<div class="gf-page-title">AI 中心</div>
+			<div class="gf-page-sub">生成流程草稿、修复选择器、数据清洗建议与失败诊断。所有建议仅供参考，<b>人工确认后应用</b>，不会自动修改流程。</div>
+		</div>
+		<div class="gf-head-actions">
+			<span class="gf-ai-mode" id="ai-mode-badge"><i></i><span id="ai-mode-text">模式加载中…</span></span>
+		</div>
+	</div>
+
+	<div class="gf-demo-banner" id="ai-config-banner" style="display:none">
+		<span>⚠</span><span><b>AI 配置加载失败</b>：<span id="ai-config-banner-text"></span>，下方功能可能不可用，接口恢复后刷新即可。</span>
+	</div>
+
+	<!-- 配置 -->
+	<div class="gf-card gf-ai-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">模型配置</div>
+			<div class="gf-section-sub">本地规则开箱可用；接入 OpenAI 兼容接口（OpenAI / DeepSeek / 通义等）后由大模型增强。API Key 只保存在服务端，页面不回显。</div></div>
+		</div>
+		<div class="gf-ai-body">
+			<div class="gf-ai-form-grid">
+				<div class="gf-ai-field">
+					<label>启用大模型</label>
+					<label class="gf-ai-switch"><input type="checkbox" id="cfg-enabled"><span class="gf-ai-track"></span><span id="cfg-enabled-text">未启用（本地规则）</span></label>
+					<div class="gf-ai-hint">关闭时全部功能走本地规则，不发起外部请求。</div>
+				</div>
+				<div class="gf-ai-field">
+					<label for="cfg-provider">提供商</label>
+					<select class="gf-ai-select" id="cfg-provider">
+						<option value="local">本地规则（local）</option>
+						<option value="openai-compatible">大模型（openai-compatible）</option>
+					</select>
+				</div>
+				<div class="gf-ai-field">
+					<label for="cfg-base-url">Base URL</label>
+					<input class="gf-ai-input gf-ai-mono" id="cfg-base-url" type="url" placeholder="https://api.openai.com/v1" autocomplete="off">
+				</div>
+				<div class="gf-ai-field">
+					<label for="cfg-model">模型</label>
+					<input class="gf-ai-input gf-ai-mono" id="cfg-model" type="text" placeholder="如 gpt-4o-mini / deepseek-chat" autocomplete="off">
+				</div>
+				<div class="gf-ai-field">
+					<label for="cfg-api-key">API Key</label>
+					<input class="gf-ai-input gf-ai-mono" id="cfg-api-key" type="password" placeholder="未配置" autocomplete="new-password">
+					<div class="gf-ai-hint" id="cfg-api-key-hint">留空表示不修改已保存的 Key。</div>
+				</div>
+			</div>
+			<div class="gf-ai-actions">
+				<button class="gf-ai-btn gf-ai-btn-primary" id="cfg-save" type="button">保存配置</button>
+				<button class="gf-ai-btn" id="cfg-test" type="button">测试连接</button>
+				<button class="gf-ai-btn" id="cfg-refresh" type="button">刷新</button>
+				<span class="gf-ai-hint" style="margin:0">保存配置需要编辑权限，只读角色不可修改。</span>
+			</div>
+			<div class="gf-ai-status" id="cfg-test-result"></div>
+		</div>
+	</div>
+
+	<!-- AI 生成流程 -->
+	<div class="gf-card gf-ai-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">AI 生成流程</div>
+			<div class="gf-section-sub">用一句话描述采集目标，生成流程草稿；确认节点与 XML 无误后再保存为新流程，到爬虫列表里继续编辑。</div></div>
+			<span class="gf-ai-manual">人工确认后应用</span>
+		</div>
+		<div class="gf-ai-body">
+			<div class="gf-ai-field">
+				<label for="gen-description">采集描述</label>
+				<textarea class="gf-ai-textarea" id="gen-description" rows="3" placeholder="如：采集 https://example.com/news 的新闻列表，提取标题、链接和发布时间，翻 5 页，导出 CSV"></textarea>
+			</div>
+			<div class="gf-ai-examples">
+				<button class="gf-ai-example" type="button" data-gen-example="采集 https://example.com/news 的新闻列表，提取标题、链接和发布时间，翻 5 页，导出 CSV">示例：新闻列表</button>
+				<button class="gf-ai-example" type="button" data-gen-example="每天监控 https://example.com/product/123 的商品价格，提取价格和库存，价格变化时通过 Webhook 通知">示例：价格监控</button>
+				<button class="gf-ai-example" type="button" data-gen-example="调用 https://api.example.com/items 接口分页拉取 JSON 数据，提取 id、name、updated_at，写入数据库表 items">示例：JSON 接口入库</button>
+			</div>
+			<div class="gf-ai-actions">
+				<button class="gf-ai-btn gf-ai-btn-primary" id="gen-run" type="button">生成流程草稿</button>
+			</div>
+			<div class="gf-ai-result" id="gen-result"></div>
+		</div>
+	</div>
+
+	<div class="gf-ai-grid">
+		<!-- 选择器修复 -->
+		<div class="gf-card gf-ai-card">
+			<div class="gf-section-head">
+				<div><div class="gf-section-title">选择器修复</div>
+				<div class="gf-section-sub">页面改版后选择器失效时，粘贴当前 HTML，给出候选选择器与匹配样本。</div></div>
+				<span class="gf-ai-manual">人工确认后应用</span>
+			</div>
+			<div class="gf-ai-body">
+				<div class="gf-ai-field">
+					<label for="sel-html">页面 HTML（可只粘贴相关片段）</label>
+					<textarea class="gf-ai-textarea gf-ai-mono" id="sel-html" rows="7" placeholder="&lt;ul class=&quot;list&quot;&gt;…&lt;/ul&gt;"></textarea>
+				</div>
+				<div class="gf-ai-form-grid" style="margin-top:14px">
+					<div class="gf-ai-field">
+						<label for="sel-selector">原选择器</label>
+						<input class="gf-ai-input gf-ai-mono" id="sel-selector" type="text" placeholder=".old-title a">
+					</div>
+					<div class="gf-ai-field">
+						<label for="sel-hint">字段提示</label>
+						<input class="gf-ai-input" id="sel-hint" type="text" placeholder="如：新闻标题链接">
+					</div>
+				</div>
+				<div class="gf-ai-examples">
+					<button class="gf-ai-example" type="button" id="sel-example">填入示例 HTML</button>
+				</div>
+				<div class="gf-ai-actions">
+					<button class="gf-ai-btn gf-ai-btn-primary" id="sel-run" type="button">查找候选选择器</button>
+				</div>
+				<div class="gf-ai-result" id="sel-result"></div>
+			</div>
+		</div>
+
+		<!-- 清洗建议 -->
+		<div class="gf-card gf-ai-card">
+			<div class="gf-section-head">
+				<div><div class="gf-section-title">数据清洗建议</div>
+				<div class="gf-section-sub">粘贴采集结果样本（JSON 对象数组），分析空值、重复、格式不一致等问题并给出清洗 operations。</div></div>
+				<span class="gf-ai-manual">人工确认后应用</span>
+			</div>
+			<div class="gf-ai-body">
+				<div class="gf-ai-field">
+					<label for="clean-rows">样本数据（JSON 数组）</label>
+					<textarea class="gf-ai-textarea gf-ai-mono" id="clean-rows" rows="9" placeholder='[{"title":" 示例 ","price":"¥1,299.00","date":"2026/12/26"}]'></textarea>
+				</div>
+				<div class="gf-ai-examples">
+					<button class="gf-ai-example" type="button" id="clean-example">填入示例数据</button>
+				</div>
+				<div class="gf-ai-actions">
+					<button class="gf-ai-btn gf-ai-btn-primary" id="clean-run" type="button">生成清洗建议</button>
+				</div>
+				<div class="gf-ai-result" id="clean-result"></div>
+			</div>
+		</div>
+	</div>
+
+	<!-- 失败诊断 -->
+	<div class="gf-card gf-ai-card">
+		<div class="gf-section-head">
+			<div><div class="gf-section-title">失败诊断</div>
+			<div class="gf-section-sub">粘贴运行失败的错误信息，结合分类与状态码给出排查步骤。</div></div>
+			<span class="gf-ai-manual">人工确认后应用</span>
+		</div>
+		<div class="gf-ai-body">
+			<div class="gf-ai-field">
+				<label for="diag-error">错误信息</label>
+				<textarea class="gf-ai-textarea gf-ai-mono" id="diag-error" rows="4" placeholder="如：请求失败 status=403，响应为验证页面…"></textarea>
+			</div>
+			<div class="gf-ai-form-grid" style="margin-top:14px">
+				<div class="gf-ai-field">
+					<label for="diag-category">错误分类（可选）</label>
+					<select class="gf-ai-select" id="diag-category">
+						<option value="">自动判断</option>
+						<option value="LOGIN_EXPIRED">登录失效</option>
+						<option value="BLOCKED_RATE_LIMIT">被封 / 限流</option>
+						<option value="SELECTOR_BROKEN">选择器失效</option>
+						<option value="NETWORK">网络</option>
+						<option value="OTHER">其他</option>
+					</select>
+				</div>
+				<div class="gf-ai-field">
+					<label for="diag-status">HTTP 状态码（可选）</label>
+					<input class="gf-ai-input" id="diag-status" type="number" min="100" max="599" placeholder="如 403">
+				</div>
+			</div>
+			<div class="gf-ai-field" style="margin-top:14px">
+				<label for="diag-html">响应 HTML 片段（可选）</label>
+				<textarea class="gf-ai-textarea gf-ai-mono" id="diag-html" rows="3" placeholder="失败时页面返回的 HTML 片段，可帮助判断是否被拦截或需登录"></textarea>
+			</div>
+			<div class="gf-ai-examples">
+				<button class="gf-ai-example" type="button" id="diag-example">填入示例（403 被拦截）</button>
+			</div>
+			<div class="gf-ai-actions">
+				<button class="gf-ai-btn gf-ai-btn-primary" id="diag-run" type="button">开始诊断</button>
+			</div>
+			<div class="gf-ai-result" id="diag-result"></div>
+		</div>
+	</div>
+</div>
+
+<div class="gf-ai-toast" id="ai-toast" role="status"></div>
+
+<script>
+(function () {
+	'use strict';
+	var $ = function (id) { return document.getElementById(id); };
+
+	/* ---------- 通用工具 ---------- */
+	function esc(v) {
+		return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+			return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+		});
+	}
+	function pick(obj, keys) {
+		if (!obj || typeof obj !== 'object') return undefined;
+		for (var i = 0; i < keys.length; i++) {
+			if (obj[keys[i]] != null && obj[keys[i]] !== '') return obj[keys[i]];
+		}
+		return undefined;
+	}
+	function arr(v) {
+		if (Array.isArray(v)) return v;
+		return v == null || v === '' ? [] : [v];
+	}
+	function text(v) {
+		if (v == null) return '';
+		return typeof v === 'object' ? JSON.stringify(v) : String(v);
+	}
+	function truthy(v) {
+		return v === true || v === 1 || v === '1' || v === 'true' || v === 'yes';
+	}
+	var toastTimer = null;
+	function toast(msg) {
+		var el = $('ai-toast');
+		el.textContent = msg;
+		el.classList.add('gf-ai-show');
+		clearTimeout(toastTimer);
+		toastTimer = setTimeout(function () { el.classList.remove('gf-ai-show'); }, 3200);
+	}
+	function copyText(value, doneMsg) {
+		function fallback() {
+			var ta = document.createElement('textarea');
+			ta.value = value;
+			ta.style.position = 'fixed';
+			ta.style.opacity = '0';
+			document.body.appendChild(ta);
+			ta.select();
+			try { document.execCommand('copy'); toast(doneMsg || '已复制'); }
+			catch (e) { toast('复制失败，请手动选中复制'); }
+			document.body.removeChild(ta);
+		}
+		if (navigator.clipboard && navigator.clipboard.writeText) {
+			navigator.clipboard.writeText(value).then(function () { toast(doneMsg || '已复制'); }, fallback);
+		} else { fallback(); }
+	}
+	function api(path, body) {
+		var options = body === undefined
+			? { method: 'GET' }
+			: { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+		return fetch(path, options).then(function (r) {
+			return r.text().then(function (t) {
+				var data = null;
+				try { data = t ? JSON.parse(t) : null; } catch (e) { /* 非 JSON 响应 */ }
+				if (!r.ok || !data || (data.code != null && data.code !== 1)) {
+					throw new Error((data && (data.message || data.msg)) || ('请求失败（HTTP ' + r.status + '）'));
+				}
+				return data.data == null ? {} : data.data;
+			});
+		});
+	}
+	function busy(btn, label, promise) {
+		var old = btn.textContent;
+		btn.disabled = true;
+		btn.textContent = label;
+		return promise.finally(function () { btn.disabled = false; btn.textContent = old; });
+	}
+	function modeBadge(data) {
+		var mode = text(pick(data, ['mode', 'aiMode', 'engine', 'source']));
+		if (!mode) return '';
+		var llm = /llm|model|openai|remote|大模型/i.test(mode);
+		return '<span class="gf-badge ' + (llm ? 'gf-badge-running' : 'gf-badge-muted') + '">'
+			+ (llm ? '大模型' : '本地规则') + '</span>';
+	}
+	function resultHead(title, data) {
+		return '<div class="gf-ai-result-head"><span class="gf-ai-result-title">' + esc(title) + '</span>'
+			+ modeBadge(data) + '<span class="gf-ai-manual">人工确认后应用</span></div>';
+	}
+	function warningsHtml(data) {
+		var warnings = arr(pick(data, ['warnings', 'warning'])).map(text).filter(Boolean);
+		if (!warnings.length) return '';
+		return '<div class="gf-ai-warn"><b>注意事项</b><ul>'
+			+ warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>';
+	}
+	function rawDetails(data) {
+		return '<details class="gf-ai-raw"><summary>原始结果 JSON</summary><pre class="gf-ai-pre">'
+			+ esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+	}
+	function showResult(id, html) {
+		var el = $(id);
+		el.innerHTML = html;
+		el.classList.add('gf-ai-show');
+	}
+	function showError(id, title, err) {
+		showResult(id, resultHead(title, null)
+			+ '<div class="gf-ai-status gf-ai-status-err gf-ai-show" style="margin-top:0">'
+			+ esc(err && err.message ? err.message : '请求失败，请稍后重试') + '</div>');
+	}
+
+	/* ---------- 配置 ---------- */
+	function applyConfig(data) {
+		data = data || {};
+		var enabled = truthy(pick(data, ['enabled', 'aiEnabled', 'llmEnabled']));
+		var provider = text(pick(data, ['provider', 'type']) || 'local');
+		if (provider !== 'openai-compatible') provider = 'local';
+		$('cfg-enabled').checked = enabled;
+		$('cfg-enabled-text').textContent = enabled ? '已启用' : '未启用（本地规则）';
+		$('cfg-provider').value = provider;
+		$('cfg-base-url').value = text(pick(data, ['baseUrl', 'baseURL', 'apiBaseUrl', 'endpoint']) || '');
+		$('cfg-model').value = text(pick(data, ['model', 'modelName']) || '');
+		// API Key 不回显：只显示是否已配置，输入框始终为空
+		var configured = truthy(pick(data, ['apiKeyConfigured', 'hasApiKey', 'apiKeySet', 'apiKeyPresent']))
+			|| !!pick(data, ['apiKeyMasked', 'maskedApiKey', 'apiKey']);
+		$('cfg-api-key').value = '';
+		$('cfg-api-key').placeholder = configured ? '已配置（输入新 Key 可替换）' : '未配置';
+		$('cfg-api-key-hint').textContent = (configured
+			? 'API Key 已配置，留空保存不会修改它。'
+			: '尚未配置 API Key；本地规则模式无需填写。')
+			+ (data.cryptoKeyConfigured === false
+				? '注意：服务端未配置 GF_CREDENTIAL_KEY，加密存储不可用，暂不能保存 API Key。' : '');
+		// 顶部模式徽标
+		var mode = text(pick(data, ['mode', 'aiMode', 'engine']));
+		var llm = mode ? /llm|model|openai|remote|大模型/i.test(mode)
+			: (enabled && provider === 'openai-compatible');
+		var badge = $('ai-mode-badge');
+		badge.classList.toggle('gf-ai-mode-llm', llm);
+		var model = $('cfg-model').value.trim();
+		$('ai-mode-text').textContent = llm
+			? '大模型模式' + (model ? ' · ' + model : '')
+			: '本地规则模式';
+		$('ai-config-banner').style.display = 'none';
+	}
+	function loadConfig() {
+		return api('ai/config').then(applyConfig).catch(function (e) {
+			$('ai-mode-text').textContent = '模式未知';
+			$('ai-config-banner-text').textContent = e.message;
+			$('ai-config-banner').style.display = 'flex';
+		});
+	}
+	$('cfg-enabled').addEventListener('change', function () {
+		$('cfg-enabled-text').textContent = this.checked ? '已启用' : '未启用（本地规则）';
+		if (this.checked && $('cfg-provider').value === 'local') $('cfg-provider').value = 'openai-compatible';
+	});
+	$('cfg-provider').addEventListener('change', function () {
+		if (this.value === 'local' && $('cfg-enabled').checked) {
+			$('cfg-enabled').checked = false;
+			$('cfg-enabled-text').textContent = '未启用（本地规则）';
+		}
+	});
+	$('cfg-refresh').addEventListener('click', function () {
+		busy(this, '刷新中…', loadConfig()).then(function () { toast('配置已刷新'); });
+	});
+	$('cfg-save').addEventListener('click', function () {
+		var payload = {
+			enabled: $('cfg-enabled').checked,
+			provider: $('cfg-provider').value,
+			baseUrl: $('cfg-base-url').value.trim(),
+			model: $('cfg-model').value.trim()
+		};
+		var key = $('cfg-api-key').value.trim();
+		if (key) payload.apiKey = key; // 留空不传，避免覆盖已保存的 Key
+		busy(this, '保存中…', api('ai/config/save', payload)).then(function (data) {
+			toast('配置已保存');
+			if (data && (data.provider != null || data.enabled != null || data.mode != null
+					|| data.baseUrl != null || data.model != null)) {
+				applyConfig(data);
+			} else {
+				loadConfig();
+			}
+		}).catch(function (e) { toast('保存失败：' + e.message); });
+	});
+	$('cfg-test').addEventListener('click', function () {
+		var box = $('cfg-test-result');
+		box.className = 'gf-ai-status';
+		busy(this, '测试中…', api('ai/test-connection', {})).then(function (data) {
+			var ok = pick(data, ['ok', 'success', 'connected']);
+			var msg = text(pick(data, ['message', 'msg', 'detail']) || (ok === false ? '连接失败' : '连接正常'));
+			var latency = pick(data, ['latencyMs', 'elapsedMs', 'durationMs', 'costMs']);
+			var model = text(pick(data, ['model', 'modelName']) || '');
+			// 本地模式 ok=false 只是说明无需测试，不算失败
+			var failed = ok === false && data.mode !== 'local';
+			box.className = 'gf-ai-status gf-ai-show ' + (failed ? 'gf-ai-status-err' : 'gf-ai-status-ok');
+			box.textContent = msg
+				+ (model ? '（模型 ' + model + '）' : '')
+				+ (latency ? '，耗时 ' + latency + ' ms' : '');
+		}).catch(function (e) {
+			box.className = 'gf-ai-status gf-ai-show gf-ai-status-err';
+			box.textContent = '测试连接失败：' + e.message;
+		});
+	});
+
+	/* ---------- AI 生成流程 ---------- */
+	var generated = null; // {name, xml}
+	function nodeHtml(node) {
+		if (node && typeof node === 'object') {
+			var title = text(pick(node, ['name', 'label', 'title', 'type', 'nodeType', 'shape']) || '节点');
+			var sub = text(pick(node, ['description', 'desc', 'detail', 'url', 'selector']) || '');
+			var type = text(pick(node, ['type', 'nodeType', 'shape']) || '');
+			if (type && type !== title) sub = sub ? type + ' · ' + sub : type;
+			return '<div class="gf-ai-node"><b>' + esc(title) + '</b>'
+				+ (sub ? '<span>' + esc(sub) + '</span>' : '') + '</div>';
+		}
+		return '<div class="gf-ai-node"><b>' + esc(text(node)) + '</b></div>';
+	}
+	function renderGenerated(data, description) {
+		var nodes = arr(pick(data, ['nodes', 'nodeChain', 'chain', 'steps', 'flowNodes']));
+		var explanation = arr(pick(data, ['explanation', 'description', 'summary', 'notes', 'message']))
+			.map(text).filter(Boolean).join('\n');
+		var warnings = arr(pick(data, ['warnings', 'warning', 'cautions'])).map(text).filter(Boolean);
+		var xml = text(pick(data, ['xml', 'flowXml']) || '');
+		var cronSuggestion = text(pick(data, ['cronSuggestion', 'cron']) || '');
+		var name = text(pick(data, ['name', 'flowName', 'title']) || '')
+			|| ('AI 生成流程 - ' + description.slice(0, 24));
+		generated = xml ? { name: name, xml: xml } : null;
+
+		var html = resultHead('流程草稿', data);
+		if (!nodes.length && !explanation && !xml) {
+			html += '<p class="gf-ai-empty">已生成，但结果格式与预期不一致，请查看原始结果。</p>' + rawDetails(data);
+			showResult('gen-result', html);
+			return;
+		}
+		if (nodes.length) {
+			html += '<div class="gf-ai-chain">' + nodes.map(nodeHtml)
+				.join('<span class="gf-ai-arrow">→</span>') + '</div>';
+		}
+		if (explanation) html += '<p class="gf-ai-text">' + esc(explanation) + '</p>';
+		if (warnings.length) {
+			html += '<div class="gf-ai-warn" style="margin-top:14px"><b>注意事项</b><ul>'
+				+ warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>';
+		}
+		if (xml) {
+			html += '<div class="gf-ai-pre-head"><span>流程 XML 预览</span>'
+				+ '<button class="gf-ai-btn gf-ai-btn-sm" type="button" id="gen-copy-xml">复制 XML</button></div>'
+				+ '<pre class="gf-ai-pre">' + esc(xml) + '</pre>'
+				+ '<div class="gf-ai-save-row">'
+				+ '<input class="gf-ai-input" id="gen-flow-name" type="text" value="' + esc(name) + '" placeholder="流程名称">'
+				+ '<button class="gf-ai-btn gf-ai-btn-primary" type="button" id="gen-save">保存为新流程</button></div>'
+				+ (cronSuggestion ? '<div class="gf-ai-hint">建议调度 Cron：<code>' + esc(cronSuggestion)
+					+ '</code>（保存后在爬虫列表中设置并启用）</div>' : '')
+				+ '<div class="gf-ai-hint">保存前请人工核对节点链、目标地址与选择器；保存后到「爬虫列表」打开编辑、试跑，确认无误再启用调度。</div>'
+				+ '<div class="gf-ai-status" id="gen-save-result"></div>';
+		} else {
+			html += '<p class="gf-ai-empty">本次结果未包含流程 XML，无法直接保存，可调整描述后重新生成。</p>';
+		}
+		showResult('gen-result', html);
+		if (xml) {
+			$('gen-copy-xml').addEventListener('click', function () { copyText(generated.xml, 'XML 已复制'); });
+			$('gen-save').addEventListener('click', saveGenerated);
+		}
+	}
+	function saveGenerated() {
+		if (!generated) return;
+		var name = $('gen-flow-name').value.trim();
+		if (!name) { toast('请填写流程名称'); return; }
+		if (!window.confirm('确认将该草稿保存为新流程「' + name + '」？\n保存后不会自动运行或启用调度，请到爬虫列表编辑确认。')) return;
+		var box = $('gen-save-result');
+		// 现有接口 /gitlee/save 为表单参数（id/name/xml/remark），返回新流程 id 纯文本
+		var form = new URLSearchParams();
+		form.set('name', name);
+		form.set('xml', generated.xml);
+		form.set('remark', 'AI 生成草稿，人工确认后保存');
+		busy(this, '保存中…', fetch('gitlee/save', { method: 'POST', body: form }).then(function (r) {
+			return r.text().then(function (t) {
+				var data = null;
+				try { data = JSON.parse(t); } catch (e) { /* 成功时为 id 纯文本 */ }
+				if (!r.ok || (data && data.code != null && data.code !== 1)) {
+					throw new Error((data && (data.message || data.msg)) || ('保存失败（HTTP ' + r.status + '）'));
+				}
+				return t.trim();
+			});
+		})).then(function (id) {
+			box.className = 'gf-ai-status gf-ai-show gf-ai-status-ok';
+			box.innerHTML = '已保存为新流程（id：' + esc(id) + '）。请到 <a href="gitleeList.html" '
+				+ 'style="color:inherit;font-weight:650;text-decoration:underline">爬虫列表</a> 打开编辑、试跑，确认无误后再启用调度。';
+			toast('流程已保存');
+		}).catch(function (e) {
+			box.className = 'gf-ai-status gf-ai-show gf-ai-status-err';
+			box.textContent = '保存失败：' + e.message;
+		});
+	}
+	Array.prototype.forEach.call(document.querySelectorAll('[data-gen-example]'), function (btn) {
+		btn.addEventListener('click', function () {
+			$('gen-description').value = btn.getAttribute('data-gen-example');
+			$('gen-description').focus();
+		});
+	});
+	$('gen-run').addEventListener('click', function () {
+		var description = $('gen-description').value.trim();
+		if (!description) { toast('请先描述要采集什么'); return; }
+		busy(this, '生成中…', api('ai/generate-flow', { description: description }))
+			.then(function (data) { renderGenerated(data, description); })
+			.catch(function (e) { showError('gen-result', '流程草稿', e); });
+	});
+
+	/* ---------- 选择器修复 ---------- */
+	var candidates = [];
+	function confidenceText(v) {
+		if (v == null || v === '') return '';
+		var n = Number(v);
+		if (isNaN(n)) return text(v);
+		return (n <= 1 ? Math.round(n * 100) : Math.round(n)) + '%';
+	}
+	function renderCandidates(data) {
+		candidates = arr(pick(data, ['candidates', 'suggestions', 'results', 'selectors']));
+		var summary = text(pick(data, ['explanation', 'message', 'summary', 'diagnosis']) || '');
+		var html = resultHead('候选选择器', data);
+		if (summary) html += '<p class="gf-ai-text" style="margin-bottom:14px">' + esc(summary) + '</p>';
+		html += warningsHtml(data);
+		if (!candidates.length) {
+			html += '<p class="gf-ai-empty">未找到候选选择器。可以扩大 HTML 片段范围，或换一个更具体的字段提示再试。</p>'
+				+ (summary ? '' : rawDetails(data));
+			showResult('sel-result', html);
+			return;
+		}
+		html += candidates.map(function (c, i) {
+			var selector = typeof c === 'object'
+				? text(pick(c, ['selector', 'css', 'expression', 'xpath', 'value']) || '') : text(c);
+			var conf = typeof c === 'object' ? pick(c, ['confidence', 'score']) : undefined;
+			var match = typeof c === 'object' ? pick(c, ['matchCount', 'matches', 'count', 'matched']) : undefined;
+			var samples = typeof c === 'object'
+				? arr(pick(c, ['samples', 'sampleTexts', 'examples', 'texts', 'sample'])).map(text).filter(Boolean) : [];
+			var reason = typeof c === 'object' ? text(pick(c, ['reason', 'description', 'explanation']) || '') : '';
+			var confNum = Number(conf);
+			var confPct = isNaN(confNum) ? null : Math.max(0, Math.min(100, confNum <= 1 ? confNum * 100 : confNum));
+			return '<div class="gf-ai-item"><div class="gf-ai-item-top"><div class="gf-ai-item-main">'
+				+ '<div class="gf-ai-sel">' + esc(selector) + '</div>'
+				+ '<div class="gf-ai-meta">'
+				+ (conf != null ? '<span class="gf-badge gf-badge-running">置信度 ' + esc(confidenceText(conf)) + '</span>' : '')
+				+ (match != null ? '<span class="gf-badge gf-badge-muted">匹配 ' + esc(match) + ' 个</span>' : '')
+				+ '</div>'
+				+ (confPct != null ? '<div class="gf-ai-conf"><i style="width:' + confPct + '%"></i></div>' : '')
+				+ (reason ? '<p class="gf-ai-text" style="margin:9px 0 0">' + esc(reason) + '</p>' : '')
+				+ (samples.length ? '<ul class="gf-ai-samples">' + samples.slice(0, 5)
+					.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' : '')
+				+ '</div>'
+				+ '<button class="gf-ai-btn gf-ai-btn-sm" type="button" data-copy-selector="' + i + '">复制</button>'
+				+ '</div></div>';
+		}).join('');
+		html += '<div class="gf-ai-hint">复制前请对照样本确认匹配内容正是目标字段，再粘贴到流程编辑器对应节点，人工确认后应用。</div>';
+		showResult('sel-result', html);
+		Array.prototype.forEach.call(document.querySelectorAll('[data-copy-selector]'), function (btn) {
+			btn.addEventListener('click', function () {
+				var c = candidates[Number(btn.getAttribute('data-copy-selector'))];
+				var selector = typeof c === 'object'
+					? text(pick(c, ['selector', 'css', 'expression', 'xpath', 'value']) || '') : text(c);
+				copyText(selector, '选择器已复制');
+			});
+		});
+	}
+	$('sel-example').addEventListener('click', function () {
+		$('sel-html').value = '<ul class="news-list">\n'
+			+ '  <li class="item"><a class="headline" href="/news/1">第一条新闻标题</a><span class="time">2026-12-26</span></li>\n'
+			+ '  <li class="item"><a class="headline" href="/news/2">第二条新闻标题</a><span class="time">2026-12-25</span></li>\n'
+			+ '</ul>';
+		$('sel-selector').value = '.old-list .title a';
+		$('sel-hint').value = '新闻标题链接';
+	});
+	$('sel-run').addEventListener('click', function () {
+		var html = $('sel-html').value.trim();
+		var selector = $('sel-selector').value.trim();
+		var fieldHint = $('sel-hint').value.trim();
+		if (!html) { toast('请粘贴页面 HTML'); return; }
+		if (!selector && !fieldHint) { toast('请填写原选择器或字段提示'); return; }
+		busy(this, '分析中…', api('ai/selector-repair', { html: html, selector: selector, fieldHint: fieldHint }))
+			.then(renderCandidates)
+			.catch(function (e) { showError('sel-result', '候选选择器', e); });
+	});
+
+	/* ---------- 清洗建议 ---------- */
+	var lastOperations = null;
+	function renderCleaning(data) {
+		var suggestions = arr(pick(data, ['suggestions', 'advice', 'recommendations', 'issues', 'findings']));
+		// core 返回 operationsText（逐行文本，可直接粘贴到 transform 节点）；兼容 operations 数组/对象
+		var operations = pick(data, ['operationsText', 'operations', 'ops', 'cleaningOperations']);
+		if (typeof operations === 'string' && !operations.trim()) operations = null;
+		var summary = text(pick(data, ['summary', 'explanation', 'message']) || '');
+		lastOperations = operations == null ? null : operations;
+		var html = resultHead('清洗建议', data);
+		if (summary) html += '<p class="gf-ai-text" style="margin-bottom:14px">' + esc(summary) + '</p>';
+		html += warningsHtml(data);
+		if (!suggestions.length && operations == null) {
+			html += '<p class="gf-ai-empty">未发现明显的数据质量问题，或结果格式与预期不一致，请查看原始结果。</p>'
+				+ (summary ? '' : rawDetails(data));
+			showResult('clean-result', html);
+			return;
+		}
+		html += suggestions.map(function (s) {
+			if (!s || typeof s !== 'object') {
+				return '<div class="gf-ai-item"><p class="gf-ai-text" style="margin:0">' + esc(text(s)) + '</p></div>';
+			}
+			var field = text(pick(s, ['field']) || '');
+			var issue = text(pick(s, ['issue', 'title', 'type', 'name']) || '');
+			var title = field && issue ? field + ' · ' + issue : (field || issue || '建议');
+			var body = text(pick(s, ['suggestion', 'advice', 'action', 'description', 'message', 'detail', 'reason']) || '');
+			var used = { field: 1, title: 1, issue: 1, type: 1, name: 1, suggestion: 1, advice: 1,
+				action: 1, description: 1, message: 1, detail: 1, reason: 1 };
+			var meta = Object.keys(s).filter(function (k) { return !used[k] && s[k] != null && s[k] !== ''; })
+				.map(function (k) {
+					return '<span class="gf-badge gf-badge-muted">' + esc(k) + '：' + esc(text(s[k])) + '</span>';
+				}).join('');
+			return '<div class="gf-ai-item"><b style="font-size:13.5px">' + esc(title) + '</b>'
+				+ (body ? '<p class="gf-ai-text" style="margin:6px 0 0">' + esc(body) + '</p>' : '')
+				+ (meta ? '<div class="gf-ai-meta">' + meta + '</div>' : '') + '</div>';
+		}).join('');
+		if (operations != null) {
+			var opsText = typeof operations === 'string' ? operations : JSON.stringify(operations, null, 2);
+			html += '<div class="gf-ai-pre-head"><span>清洗 operations（人工确认后应用）</span>'
+				+ '<button class="gf-ai-btn gf-ai-btn-sm" type="button" id="clean-copy-ops">一键复制</button></div>'
+				+ '<pre class="gf-ai-pre">' + esc(opsText) + '</pre>'
+				+ '<div class="gf-ai-hint">复制后粘贴到流程 transform（清洗）节点的 operations 配置，人工确认后再运行。</div>';
+		}
+		showResult('clean-result', html);
+		var copyBtn = $('clean-copy-ops');
+		if (copyBtn) {
+			copyBtn.addEventListener('click', function () {
+				copyText(typeof lastOperations === 'string'
+					? lastOperations : JSON.stringify(lastOperations, null, 2), 'operations 已复制');
+			});
+		}
+	}
+	$('clean-example').addEventListener('click', function () {
+		$('clean-rows').value = JSON.stringify([
+			{ title: '  示例新闻标题  ', price: '¥1,299.00', date: '2026/12/26', url: 'https://example.com/news/1?utm_source=share' },
+			{ title: '示例新闻标题', price: '1299', date: '2026-12-26', url: 'https://example.com/news/1' },
+			{ title: '', price: '暂无', date: '12月25日', url: '' },
+			{ title: '另一条新闻', price: '¥899.5', date: '2026.12.24', url: 'https://example.com/news/2' }
+		], null, 2);
+	});
+	$('clean-run').addEventListener('click', function () {
+		var rows;
+		try {
+			rows = JSON.parse($('clean-rows').value);
+		} catch (e) {
+			toast('样本不是合法 JSON，请检查后重试');
+			return;
+		}
+		if (!Array.isArray(rows) || !rows.length || rows.some(function (r) { return !r || typeof r !== 'object' || Array.isArray(r); })) {
+			toast('样本须是非空的 JSON 对象数组，如 [{"title":"…"}]');
+			return;
+		}
+		busy(this, '分析中…', api('ai/cleaning-advice', { rows: rows }))
+			.then(renderCleaning)
+			.catch(function (e) { showError('clean-result', '清洗建议', e); });
+	});
+
+	/* ---------- 失败诊断 ---------- */
+	function renderDiagnose(data) {
+		var summary = text(pick(data, ['diagnosis', 'summary', 'cause', 'rootCause', 'explanation', 'message']) || '');
+		var steps = arr(pick(data, ['steps', 'suggestions', 'actions', 'recommendations', 'fixes']));
+		var meta = [];
+		[['label', '分类'], ['category', '分类代码'], ['detailedCode', '详细代码'],
+			['severity', '严重程度'], ['confidence', '置信度']].forEach(function (pair) {
+			var v = pick(data, [pair[0]]);
+			if (v != null) meta.push(pair[1] + '：' + (pair[0] === 'confidence' ? confidenceText(v) : text(v)));
+		});
+		var html = resultHead('诊断结果', data);
+		if (meta.length) {
+			html += '<div class="gf-ai-meta" style="margin:0 0 12px">' + meta.map(function (m) {
+				return '<span class="gf-badge gf-badge-muted">' + esc(m) + '</span>';
+			}).join('') + '</div>';
+		}
+		if (summary) html += '<p class="gf-ai-text" style="margin-bottom:14px">' + esc(summary) + '</p>';
+		html += warningsHtml(data);
+		if (steps.length) {
+			html += '<ol class="gf-ai-steps">' + steps.map(function (s) {
+				if (!s || typeof s !== 'object') return '<li>' + esc(text(s)) + '</li>';
+				var title = text(pick(s, ['title', 'action', 'step', 'name']) || '');
+				var body = text(pick(s, ['description', 'detail', 'explanation', 'message']) || '');
+				return '<li>' + (title ? '<b>' + esc(title) + '</b>' : '')
+					+ (title && body ? '：' : '') + esc(body) + '</li>';
+			}).join('') + '</ol>';
+		}
+		if (!summary && !steps.length) {
+			html += '<p class="gf-ai-empty">未给出明确诊断，请补充状态码或响应 HTML 片段后重试，或查看原始结果。</p>'
+				+ rawDetails(data);
+		}
+		html += '<div class="gf-ai-hint">按步骤逐项排查并人工确认后再修改流程配置，不要直接照搬未经验证的改动。</div>';
+		showResult('diag-result', html);
+	}
+	$('diag-example').addEventListener('click', function () {
+		$('diag-error').value = '请求失败：HTTP 403，响应内容为安全验证页面，未获取到目标数据';
+		$('diag-category').value = 'BLOCKED_RATE_LIMIT';
+		$('diag-status').value = '403';
+		$('diag-html').value = '<html><head><title>安全验证</title></head><body>请完成验证后继续访问</body></html>';
+	});
+	$('diag-run').addEventListener('click', function () {
+		var errorMessage = $('diag-error').value.trim();
+		if (!errorMessage) { toast('请填写错误信息'); return; }
+		var statusRaw = $('diag-status').value.trim();
+		var statusCode = statusRaw === '' ? null : Number(statusRaw);
+		if (statusCode != null && (isNaN(statusCode) || statusCode < 100 || statusCode > 599)) {
+			toast('状态码须在 100-599 之间');
+			return;
+		}
+		busy(this, '诊断中…', api('ai/diagnose', {
+			errorMessage: errorMessage,
+			category: $('diag-category').value.trim(),
+			statusCode: statusCode,
+			htmlSnippet: $('diag-html').value.trim()
+		})).then(renderDiagnose)
+			.catch(function (e) { showError('diag-result', '诊断结果', e); });
+	});
+
+	loadConfig();
+})();
+</script>
+</body>
+</html>

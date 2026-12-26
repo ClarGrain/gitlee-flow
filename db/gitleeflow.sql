@@ -248,3 +248,17 @@ CREATE TABLE `sp_export_task` (
   `update_date` datetime DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- AI 配置（单例 id=default；provider=local 或未配齐时走本地规则，否则 OpenAI 兼容 LLM；api_key_cipher 为加密密文，永不回显）
+DROP TABLE IF EXISTS `sp_ai_config`;
+CREATE TABLE `sp_ai_config` (
+  `id` varchar(32) NOT NULL COMMENT '单例固定 default',
+  `enabled` tinyint(1) DEFAULT 0 COMMENT '是否启用 LLM',
+  `provider` varchar(64) DEFAULT 'local' COMMENT 'local=本地规则，其余按 OpenAI 兼容协议',
+  `base_url` varchar(512) DEFAULT NULL COMMENT '如 https://api.openai.com/v1',
+  `model` varchar(128) DEFAULT NULL,
+  `api_key_cipher` longtext COMMENT 'API Key 密文（CredentialCrypto），永不回显',
+  `timeout_ms` int DEFAULT 30000,
+  `update_date` datetime DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

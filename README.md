@@ -12,7 +12,7 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| 可视化编排 | 13 种节点拖拽连线，节点搜索、快捷键、撤销/重做、复制粘贴、框选多选、Ctrl+D 复制节点、空画布引导 |
+| 可视化编排 | 14 种节点拖拽连线，节点搜索、快捷键、撤销/重做、复制粘贴、框选多选、Ctrl+D 复制节点、空画布引导 |
 | 仪表盘 | 流程/数据源/今日执行/成功率统计，近 7 天趋势，失败 TOP，最近执行，告警卡片 |
 | 请求节点 | 网页抓取，代理池轮换、反爬请求头模板、超时与重定向控制 |
 | JSON API 节点 | JSON 请求体、JSONPath 提取、HTTP 错误即失败 |
@@ -42,6 +42,7 @@
 | 参数化试跑 | 流程变量可作参数（如 keyword/page），试跑时传参覆盖默认值并可限量/异步，同一流程多组参数验证，不改流程定义（POST /gitlee/run-params） |
 | 限速与 robots | 按域名限速（QPS/间隔，/gitlee/rate-limits*）；robots.txt 检查提示（GET /gitlee/robots/check，不拦截由人工判断）；代理池健康检查（/gitlee/proxies/health*） |
 | 选择器健康检查 | 定时/手动检查各流程选择器匹配数，与历史基线对比，0 匹配/骤降进告警中心待人工确认（不自动改流程）；页面 selector-health.html，API /selector-health/*，历史落 sp_selector_health_record |
+| AI 助手 | 自然语言生成流程（编辑器「AI 生成」：预览模式/节点链/说明/警告，人工确认后才加载画布）、选择器修复建议、数据清洗建议、失败诊断、AI 处理节点（文本分类/摘要/字段提取）；大模型在 AI 中心（ai.html）配置，未配置密钥时本地规则兜底，AI 结果建议人工确认后再保存/运行（API /ai/*） |
 | 移动监控 | mobile.html：状态/告警/启停，自动刷新，手机上随时盯流程 |
 | 插件机制 | ServiceLoader 加载 FunctionExecutor/ShapeExecutor/FunctionExtension，META-INF/services 注册，GET /gitlee/plugins 查看 |
 | 性能配置 | gitlee.execution.max-threads 执行线程数、Druid 连接池参数、流式输出 |
@@ -64,9 +65,10 @@
 | Webhook | 回调通知 | webhook-url / method / body / headers |
 | 浏览器渲染 | JS 动态页抓取 | render-url / render-driver / render-wait-selector / render-scroll-times |
 | 增量去重 | 只放行新数据 | dedup-source / dedup-key-field / dedup-scope / dedup-strategy |
+| AI 处理 | 文本分类/摘要/字段提取 | ai-mode（classify/summarize/extract）/ ai-source / ai-prompt / ai-categories / ai-fields / ai-target；无密钥时本地规则兜底 |
 
 
-节点通用能力（本轮新增）：请求/渲染节点可复用**登录态**会话并设置**限速/robots** 策略；含选择器的节点可在编辑器用**选择器测试**即时看匹配数；任意节点可**单节点调试**；长流程开启 **checkpoint** 后失败可断点续跑；流程变量支持**参数化试跑**传参覆盖；输出节点结果可开启**数据出口 API** 供外部系统拉取。选择器长期有效性由**选择器健康检查**定时监控（见功能矩阵）。
+节点通用能力（本轮新增）：请求/渲染节点可复用**登录态**会话并设置**限速/robots** 策略；含选择器的节点可在编辑器用**选择器测试**即时看匹配数；任意节点可**单节点调试**；长流程开启 **checkpoint** 后失败可断点续跑；流程变量支持**参数化试跑**传参覆盖；输出节点结果可开启**数据出口 API** 供外部系统拉取。选择器长期有效性由**选择器健康检查**定时监控（见功能矩阵）。**AI 处理**节点做文本分类/摘要/字段提取，编辑器「AI 生成」可由自然语言生成整条流程；未配置大模型密钥时本地规则兜底，生成结果人工确认后再加载/保存。
 清洗操作支持：`trim`、`upper`、`lower`、`distinct`、`filterNotBlank`、`filterNotNull`、`sort`、`sortDesc`、`reverse`、`limit:N`、`skip:N`，每行一个。
 
 ## 示例模板库
@@ -78,7 +80,8 @@
 | 页面 | 说明 |
 | --- | --- |
 | 仪表盘 | 统计卡片、近 7 天趋势、失败 TOP、最近执行、告警卡片 |
-| 流程编辑器 | 拖拽编排，撤销/重做、复制粘贴、框选、Ctrl+D 复制节点；测试运行节点高亮、变量实时查看 |
+| 流程编辑器 | 拖拽编排，撤销/重做、复制粘贴、框选、Ctrl+D 复制节点；测试运行节点高亮、变量实时查看；「AI 生成」自然语言建流程，人工确认后加载画布 |
+| AI 中心（ai.html） | 大模型配置与 AI 能力入口：生成流程、选择器修复建议、数据清洗建议、失败诊断（API /ai/*）；未配置密钥时本地规则兜底，结果建议人工确认 |
 | 流程列表 | 搜索/状态筛选、复制、JSON 导入导出、版本管理、启停调度 |
 | 函数库 | 142 个内置函数按分组搜索，含说明与示例 |
 | 告警中心（alerts.html） | 失败率阈值/连续失败规则配置、告警记录确认、Webhook 通知与冷却设置（API /alerts/*） |
